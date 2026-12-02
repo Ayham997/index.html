@@ -6,9 +6,9 @@
   <title>Ayzo.ai — AI Voice &amp; Neural Orb</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='40%25' cy='35%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='35%25' stop-color='%2338bdf8'/%3E%3Cstop offset='75%25' stop-color='%23a855f7'/%3E%3Cstop offset='100%25' stop-color='%23000000'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3C/svg%3E" />
   <style>
-    :root { --bg:#000000; --panel:rgba(12,12,22,0.8); --border:rgba(168,85,247,0.28); --text:#f1f5f9; --muted:#94a3b8; --blue:#38bdf8; --purple:#a855f7; --orange:#fb923c; }
+    :root { --bg:#000000; --panel:rgba(10,12,24,0.82); --border:rgba(168,85,247,0.3); --text:#f1f5f9; --muted:#94a3b8; --blue:#38bdf8; --purple:#a855f7; --orange:#fb923c; }
     * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:"Inter",system-ui,sans-serif; background:#000000; color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:16px 20px; overflow-x:hidden; }
+    body { font-family:"Inter",system-ui,sans-serif; background:radial-gradient(circle at 50% 42%,rgba(56,189,248,0.09) 0%,rgba(88,28,135,0.08) 32%,#000000 70%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:16px 20px; overflow-x:hidden; }
     header { width:100%; max-width:860px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; z-index:2; }
     .brand { letter-spacing:0.18em; font-weight:700; font-size:1.05rem; background:linear-gradient(90deg,var(--blue),var(--purple),var(--orange)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
     .status-pill { display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border-radius:999px; background:var(--panel); border:1px solid var(--border); font-size:0.8rem; color:var(--muted); backdrop-filter:blur(12px); }
@@ -16,11 +16,11 @@
     .controls-top { display:flex; gap:8px; flex-wrap:wrap; }
     .icon-btn { background:var(--panel); border:1px solid var(--border); color:var(--text); padding:7px 12px; border-radius:10px; cursor:pointer; font-size:0.82rem; backdrop-filter:blur(12px); }
     .icon-btn.live-active { border-color:var(--blue); background:rgba(56,189,248,0.2); box-shadow:0 0 16px rgba(56,189,248,0.35); }
-    .orb-stage { position:relative; width:300px; height:300px; display:flex; align-items:center; justify-content:center; margin:4px 0; }
-    #orbCanvas { width:300px; height:300px; cursor:pointer; border-radius:50%; }
+    .orb-stage { position:relative; width:320px; height:320px; display:flex; align-items:center; justify-content:center; margin:4px 0; }
+    #orbCanvas { width:320px; height:320px; cursor:pointer; }
     .orb-hint { position:absolute; bottom:2px; font-size:0.74rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted); pointer-events:none; }
     .hud { width:100%; max-width:860px; display:flex; flex-direction:column; gap:12px; z-index:2; }
-    .response-card { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:16px 20px; min-height:110px; max-height:250px; overflow-y:auto; backdrop-filter:blur(18px); line-height:1.65; font-size:0.95rem; }
+    .response-card { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:16px 20px; min-height:110px; max-height:240px; overflow-y:auto; backdrop-filter:blur(18px); line-height:1.65; font-size:0.95rem; }
     .question-line { font-size:0.85rem; color:var(--blue); margin-bottom:8px; }
     .answer-body { white-space:pre-wrap; }
     .input-bar { display:flex; gap:10px; align-items:center; background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:8px 10px; backdrop-filter:blur(18px); }
@@ -34,14 +34,14 @@
 <body>
   <header>
     <div class="brand">Ayzo.ai</div>
-    <div class="status-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">Idle · Orbiting</span></div>
+    <div class="status-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">Idle · 3D Orbit</span></div>
     <div class="controls-top">
       <button class="icon-btn" id="liveBtn">✨ Live Off</button>
       <button class="icon-btn" id="muteBtn">🔊 Male Voice On</button>
     </div>
   </header>
   <main class="orb-stage">
-    <canvas id="orbCanvas" width="520" height="520"></canvas>
+    <canvas id="orbCanvas" width="560" height="560"></canvas>
     <div class="orb-hint" id="orbHint">Tap orb or Live for voice</div>
   </main>
   <section class="hud">
@@ -56,124 +56,107 @@
     </form>
   </section>
   <script>
-    let orbState="idle", voiceEnabled=true, liveMode=false, currentAudio=null, isListening=false;
+    let orbState="idle", voiceEnabled=true, liveMode=false, isListening=false, audioUnlocked=false;
     const statusDot=document.getElementById("statusDot"), statusText=document.getElementById("statusText"), orbHint=document.getElementById("orbHint"), questionLine=document.getElementById("questionLine"), answerBody=document.getElementById("answerBody"), micBtn=document.getElementById("micBtn"), liveBtn=document.getElementById("liveBtn"), muteBtn=document.getElementById("muteBtn"), promptInput=document.getElementById("promptInput"), chatForm=document.getElementById("chatForm");
-    const CFG={ idle:{speed:1.0,amp:1.0,label:"Idle · Orbiting"}, listening:{speed:3.0,amp:1.4,label:"Listening · High Orbit"}, thinking:{speed:3.8,amp:1.25,label:"Thinking · Analyzing"}, speaking:{speed:3.5,amp:1.6,label:"Speaking · Active Orbit"} };
+    const CFG={ idle:{speed:1.0,pulse:0.04,label:"Idle · 3D Orbit"}, listening:{speed:2.8,pulse:0.12,label:"Listening · High Orbit"}, thinking:{speed:3.6,pulse:0.10,label:"Thinking · Analyzing"}, speaking:{speed:3.3,pulse:0.16,label:"Speaking · Active Orbit"} };
     function setOrbState(s){ orbState=s; statusText.textContent=liveMode&&s==="idle"?"Live · Ready":CFG[s].label; orbHint.textContent=s==="listening"?"Listening...":s==="speaking"?"Speaking... tap orb to interrupt":s==="thinking"?"Processing...":(liveMode?"Live Mode Active":"Tap orb or Live for voice"); }
 
-    const canvas=document.getElementById("orbCanvas"), ctx=canvas.getContext("2d"), W=canvas.width, H=canvas.height, CX=W/2, CY=H/2, R=180;
-    let spd=1, amp=1, t=0, lastTime=performance.now();
-
-    // Precompute gradients once for zero per-frame allocation lag
-    const bgGrad=ctx.createRadialGradient(CX-40,CY-40,15,CX,CY,R);
-    bgGrad.addColorStop(0,"#090418"); bgGrad.addColorStop(0.75,"#04020a"); bgGrad.addColorStop(1,"#160b35");
-
-    const auraGrad=ctx.createRadialGradient(CX,CY,R*0.85,CX,CY,R*1.32);
-    auraGrad.addColorStop(0,"rgba(139,92,246,0.24)"); auraGrad.addColorStop(0.6,"rgba(56,189,248,0.08)"); auraGrad.addColorStop(1,"transparent");
-
-    const rimGrad=ctx.createLinearGradient(CX-R,CY-R,CX+R,CY+R);
-    rimGrad.addColorStop(0,"#7dd3fc"); rimGrad.addColorStop(0.45,"#c084fc"); rimGrad.addColorStop(1,"#7e22ce");
-
-    function drawOrbitRibbon(angle, phaseOffset, freq, heightScale, glowCol, coreCol){
-      ctx.save();
-      ctx.translate(CX,CY);
-      ctx.rotate(angle);
-      ctx.globalCompositeOperation="screen";
-      ctx.beginPath();
-      for(let x=-R;x<=R;x+=10){
-        const nx=x/R, env=Math.max(0,1-nx*nx*0.65);
-        const y=Math.sin(nx*freq+t+phaseOffset)*36*heightScale*amp*env + Math.cos(nx*1.8-t*0.7+phaseOffset)*16*amp*env;
-        if(x===-R) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    // Persistent audio player unlocked on first user gesture (required on iPad/iOS)
+    const player=new Audio();
+    const SILENT_WAV="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    function unlockAudio(){
+      if(audioUnlocked) return;
+      audioUnlocked=true;
+      player.src=SILENT_WAV;
+      player.play().then(()=>player.pause()).catch(()=>{ audioUnlocked=false; });
+      if("speechSynthesis" in window){
+        const u=new SpeechSynthesisUtterance("");
+        u.volume=0;
+        window.speechSynthesis.speak(u);
       }
-      // Fast layered glow (replaces slow CPU shadowBlur)
-      ctx.strokeStyle=glowCol;
-      ctx.lineWidth=12;
-      ctx.globalAlpha=0.22;
-      ctx.stroke();
-
-      ctx.strokeStyle=coreCol;
-      ctx.lineWidth=2.4;
-      ctx.globalAlpha=0.9;
-      ctx.stroke();
-      ctx.restore();
     }
 
-    function draw(now){
-      const dt=Math.min(0.05,(now-lastTime)/1000);
-      lastTime=now;
-      const target=CFG[orbState];
-      spd+=(target.speed-spd)*0.08;
-      amp+=(target.amp-amp)*0.08;
-      t+=dt*1.35*spd;
+    // --- 60 FPS 3D Projected Holographic Orb ---
+    const canvas=document.getElementById("orbCanvas"), ctx=canvas.getContext("2d"), W=canvas.width, H=canvas.height, CX=W/2, CY=H/2, FOV=440;
+    let spd=1, pls=0.04, rotY=0, rotX=0, lastTime=performance.now();
 
+    function makeSprite(c1,c2){
+      const s=document.createElement("canvas"); s.width=32; s.height=32;
+      const sc=s.getContext("2d"), g=sc.createRadialGradient(16,16,0,16,16,16);
+      g.addColorStop(0,"#ffffff"); g.addColorStop(0.28,c1); g.addColorStop(0.6,c2); g.addColorStop(1,"transparent");
+      sc.fillStyle=g; sc.fillRect(0,0,32,32); return s;
+    }
+    const sprites=[makeSprite("#7dd3fc","rgba(56,189,248,0.35)"), makeSprite("#d8b4fe","rgba(168,85,247,0.35)"), makeSprite("#fdba74","rgba(251,146,60,0.35)")];
+    const N=260, nodes=[], golden=Math.PI*(3-Math.sqrt(5));
+    for(let i=0;i<N;i++){ const y=1-(i/(N-1))*2, rad=Math.sqrt(1-y*y), th=golden*i; nodes.push({x:Math.cos(th)*rad, y:y, z:Math.sin(th)*rad, sp:i%3===0?0:(i%3===1?1:2)}); }
+    const rings=[{rx:170,tiltX:0.45,tiltZ:0.3,col:"#38bdf8",sp:0.9,spIdx:0},{rx:192,tiltX:-0.65,tiltZ:-0.5,col:"#a855f7",sp:-1.1,spIdx:1},{rx:212,tiltX:1.1,tiltZ:0.8,col:"#ec4899",sp:0.75,spIdx:1},{rx:150,tiltX:-0.25,tiltZ:1.25,col:"#fb923c",sp:1.3,spIdx:2}];
+
+    const coreAura=ctx.createRadialGradient(CX,CY,10,CX,CY,195);
+    coreAura.addColorStop(0,"rgba(125,211,252,0.28)"); coreAura.addColorStop(0.4,"rgba(168,85,247,0.16)"); coreAura.addColorStop(0.75,"rgba(251,146,60,0.05)"); coreAura.addColorStop(1,"transparent");
+    const holoBase=ctx.createRadialGradient(CX,CY+195,5,CX,CY+195,150);
+    holoBase.addColorStop(0,"rgba(56,189,248,0.28)"); holoBase.addColorStop(0.5,"rgba(168,85,247,0.12)"); holoBase.addColorStop(1,"transparent");
+
+    function project3D(x,y,z){ const scale=FOV/(FOV+z); return {px:CX+x*scale, py:CY+y*scale, scale, z}; }
+
+    function draw(now){
+      const dt=Math.min(0.05,(now-lastTime)/1000); lastTime=now;
+      const target=CFG[orbState]; spd+=(target.speed-spd)*0.08; pls+=(target.pulse-pls)*0.08;
+      rotY+=dt*0.95*spd; rotX+=dt*0.42*spd;
       ctx.clearRect(0,0,W,H);
 
-      ctx.fillStyle=auraGrad;
-      ctx.beginPath();
-      ctx.arc(CX,CY,R*1.32,0,Math.PI*2);
-      ctx.fill();
+      ctx.save(); ctx.translate(CX,CY+195); ctx.scale(1,0.25); ctx.translate(-CX,-(CY+195));
+      ctx.fillStyle=holoBase; ctx.beginPath(); ctx.arc(CX,CY+195,150,0,Math.PI*2); ctx.fill(); ctx.restore();
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(CX,CY,R,0,Math.PI*2);
-      ctx.clip();
+      ctx.globalCompositeOperation="lighter";
+      ctx.fillStyle=coreAura; ctx.beginPath(); ctx.arc(CX,CY,195,0,Math.PI*2); ctx.fill();
 
-      ctx.fillStyle=bgGrad;
-      ctx.fillRect(CX-R,CY-R,R*2,R*2);
+      const cy=Math.cos(rotY), sy=Math.sin(rotY), cx=Math.cos(rotX), sx=Math.sin(rotX), R=128*(1+Math.sin(rotY*2.4)*pls);
+      const proj=[];
+      for(let i=0;i<N;i++){ const n=nodes[i], x1=n.x*cy-n.z*sy, z1=n.x*sy+n.z*cy, y2=n.y*cx-z1*sx, z2=n.y*sx+z1*cx, p=project3D(x1*R,y2*R,z2*R); proj.push({px:p.px,py:p.py,s:p.scale,z:z2,sp:n.sp}); }
+      proj.sort((a,b)=>b.z-a.z);
+      for(let i=0;i<proj.length;i++){ const p=proj[i], da=Math.max(0.18,Math.min(1,(1-p.z)*0.55+0.25)), sz=(p.z<0?11:7)*p.s; ctx.globalAlpha=da; ctx.drawImage(sprites[p.sp],p.px-sz*0.5,p.py-sz*0.5,sz,sz); }
 
-      // Continuous 360-degree orbiting ribbons
-      drawOrbitRibbon(t*0.55,      0.0, 2.6, 1.15, "#38bdf8", "#a855f7");
-      drawOrbitRibbon(-t*0.42+1.2, 1.7, 2.2, 0.95, "#8b5cf6", "#ec4899");
-      drawOrbitRibbon(t*0.70+2.4,  3.1, 2.8, 0.85, "#fb923c", "#fde047");
-      drawOrbitRibbon(-t*0.60+3.7, 4.4, 3.1, 0.65, "#f97316", "#f472b6");
-      drawOrbitRibbon(t*0.48+5.0,  5.5, 2.0, 1.05, "#60a5fa", "#c084fc");
+      rings.forEach((rg)=>{
+        const a=rotY*rg.sp, ca=Math.cos(a), sa=Math.sin(a), ctxTilt=Math.cos(rg.tiltX), stx=Math.sin(rg.tiltX), cz=Math.cos(rg.tiltZ), sz=Math.sin(rg.tiltZ);
+        ctx.strokeStyle=rg.col; ctx.lineWidth=1.8; ctx.globalAlpha=0.55; ctx.beginPath();
+        let leadX=0, leadY=0, leadS=1;
+        for(let deg=0;deg<=360;deg+=8){
+          const rad=deg*Math.PI/180, x=Math.cos(rad)*rg.rx, z=Math.sin(rad)*rg.rx;
+          const x1=x*ca-z*sa, z1=x*sa+z*ca, y2=-z1*stx, z2=z1*ctxTilt, x3=x1*cz-y2*sz, y3=x1*sz+y2*cz, p=project3D(x3,y3,z2);
+          if(deg===0){ ctx.moveTo(p.px,p.py); leadX=p.px; leadY=p.py; leadS=p.scale; } else ctx.lineTo(p.px,p.py);
+        }
+        ctx.stroke(); ctx.globalAlpha=0.95; const ls=18*leadS; ctx.drawImage(sprites[rg.spIdx],leadX-ls*0.5,leadY-ls*0.5,ls,ls);
+      });
 
-      // Fast inner glass rim & orbiting light arcs
-      ctx.globalCompositeOperation="screen";
-      ctx.strokeStyle=rimGrad;
-      ctx.lineWidth=10;
-      ctx.globalAlpha=0.45;
-      ctx.beginPath();
-      ctx.arc(CX,CY,R-4,0,Math.PI*2);
-      ctx.stroke();
-
-      ctx.strokeStyle="rgba(255,255,255,0.75)";
-      ctx.lineWidth=3.5;
-      ctx.globalAlpha=0.85;
-      ctx.beginPath();
-      ctx.arc(CX,CY,R-4,t*0.85,t*0.85+Math.PI*0.42);
-      ctx.stroke();
-
-      ctx.strokeStyle="rgba(251,146,60,0.85)";
-      ctx.lineWidth=2.5;
-      ctx.beginPath();
-      ctx.arc(CX,CY,R-7,-t*0.65,-t*0.65+Math.PI*0.32);
-      ctx.stroke();
-
-      ctx.restore();
-
-      ctx.strokeStyle=rimGrad;
-      ctx.lineWidth=3;
-      ctx.beginPath();
-      ctx.arc(CX,CY,R,0,Math.PI*2);
-      ctx.stroke();
-
+      ctx.globalCompositeOperation="source-over"; ctx.globalAlpha=1;
       requestAnimationFrame(draw);
     }
     requestAnimationFrame(draw);
 
     function resumeLive(){ if(liveMode&&rec&&!isListening) setTimeout(()=>{ if(liveMode&&!isListening&&orbState!=="thinking") try{rec.start();}catch(_){} },250); }
-    function stopAudio(){ if(currentAudio){currentAudio.pause(); currentAudio=null;} window.speechSynthesis?.cancel(); }
+    function stopAudio(){ player.pause(); player.currentTime=0; window.speechSynthesis?.cancel(); }
     function speak(text,b64,mime){
       if(!voiceEnabled){ setOrbState("idle"); resumeLive(); return; }
       stopAudio();
-      if(b64){ const a=new Audio(`data:${mime};base64,${b64}`); currentAudio=a; setOrbState("speaking"); a.onended=()=>{setOrbState("idle");resumeLive();}; a.onerror=()=>fallbackTTS(text); a.play().catch(()=>fallbackTTS(text)); }
-      else fallbackTTS(text);
+      if(b64){
+        player.src=`data:${mime};base64,${b64}`;
+        setOrbState("speaking");
+        player.onended=()=>{ setOrbState("idle"); resumeLive(); };
+        player.onerror=()=>fallbackTTS(text);
+        player.play().catch(()=>fallbackTTS(text));
+      } else fallbackTTS(text);
     }
     function fallbackTTS(text){
       if(!("speechSynthesis" in window)){ setOrbState("idle"); resumeLive(); return; }
-      const u=new SpeechSynthesisUtterance(text.replace(/[*_`#]/g,"")); u.pitch=0.88;
-      u.onstart=()=>setOrbState("speaking"); u.onend=()=>{setOrbState("idle");resumeLive();}; u.onerror=()=>{setOrbState("idle");resumeLive();}; window.speechSynthesis.speak(u);
+      const voices=window.speechSynthesis.getVoices();
+      const male=voices.find(v=>v.lang.startsWith("en")&&["andrew","guy","ryan","daniel","david","alex","mark","male"].some(k=>v.name.toLowerCase().includes(k)));
+      const u=new SpeechSynthesisUtterance(text.replace(/[*_`#]/g,""));
+      if(male) u.voice=male;
+      u.pitch=0.88;
+      u.onstart=()=>setOrbState("speaking");
+      u.onend=()=>{ setOrbState("idle"); resumeLive(); };
+      u.onerror=()=>{ setOrbState("idle"); resumeLive(); };
+      window.speechSynthesis.speak(u);
     }
     async function ask(text){
       setOrbState("thinking"); questionLine.textContent=`You: ${text}`; answerBody.textContent="Thinking...";
@@ -181,8 +164,8 @@
       try{ const res=await fetch("/api/chat",{method:"POST",body:fd}); const d=await res.json(); if(!res.ok) throw new Error(d.detail||"Request failed"); answerBody.textContent=d.answer; speak(d.answer,d.audio_base64,d.audio_mime); }
       catch(e){ answerBody.textContent=`Error: ${e.message}`; setOrbState("idle"); resumeLive(); }
     }
-    muteBtn.onclick=()=>{ voiceEnabled=!voiceEnabled; muteBtn.textContent=voiceEnabled?"🔊 Male Voice On":"🔇 Muted"; if(!voiceEnabled){stopAudio();setOrbState("idle");} };
-    chatForm.onsubmit=(e)=>{ e.preventDefault(); const t=promptInput.value.trim(); if(!t)return; promptInput.value=""; ask(t); };
+    muteBtn.onclick=()=>{ unlockAudio(); voiceEnabled=!voiceEnabled; muteBtn.textContent=voiceEnabled?"🔊 Male Voice On":"🔇 Muted"; if(!voiceEnabled){stopAudio();setOrbState("idle");} };
+    chatForm.onsubmit=(e)=>{ e.preventDefault(); unlockAudio(); const t=promptInput.value.trim(); if(!t)return; promptInput.value=""; ask(t); };
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null;
     if(SR){
       rec=new SR(); rec.lang="en-US";
@@ -191,8 +174,8 @@
       rec.onerror=(e)=>{ isListening=false; if(liveMode&&e.error==="no-speech"){resumeLive();return;} liveMode=false; liveBtn.textContent="✨ Live Off"; liveBtn.classList.remove("live-active"); setOrbState("idle"); };
       rec.onend=()=>{ isListening=false; micBtn.classList.remove("recording"); micBtn.textContent="🎙️ Speak"; if(orbState==="listening")setOrbState("idle"); };
     }
-    liveBtn.onclick=()=>{ if(!rec)return; liveMode=!liveMode; liveBtn.textContent=liveMode?"🟢 Live On":"✨ Live Off"; liveBtn.classList.toggle("live-active",liveMode); if(liveMode){stopAudio();if(!isListening)try{rec.start();}catch(_){}}else{stopAudio();if(isListening)rec.stop();setOrbState("idle");} };
-    function toggleMic(){ if(!rec)return; if(orbState==="speaking"){stopAudio();try{rec.start();}catch(_){}return;} if(isListening)rec.stop(); else{stopAudio();rec.start();} }
+    liveBtn.onclick=()=>{ unlockAudio(); if(!rec)return; liveMode=!liveMode; liveBtn.textContent=liveMode?"🟢 Live On":"✨ Live Off"; liveBtn.classList.toggle("live-active",liveMode); if(liveMode){stopAudio();if(!isListening)try{rec.start();}catch(_){}}else{stopAudio();if(isListening)rec.stop();setOrbState("idle");} };
+    function toggleMic(){ unlockAudio(); if(!rec)return; if(orbState==="speaking"){stopAudio();try{rec.start();}catch(_){}return;} if(isListening)rec.stop(); else{stopAudio();rec.start();} }
     micBtn.onclick=toggleMic; canvas.onclick=toggleMic;
   </script>
 </body>
