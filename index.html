@@ -16,8 +16,8 @@
     .controls-top { display:flex; gap:8px; flex-wrap:wrap; }
     .icon-btn { background:var(--panel); border:1px solid var(--border); color:var(--text); padding:7px 12px; border-radius:10px; cursor:pointer; font-size:0.82rem; backdrop-filter:blur(12px); }
     .icon-btn.live-active { border-color:var(--blue); background:rgba(56,189,248,0.2); box-shadow:0 0 16px rgba(56,189,248,0.35); }
-    .orb-stage { position:relative; width:310px; height:310px; display:flex; align-items:center; justify-content:center; margin:4px 0; }
-    #orbCanvas { width:310px; height:310px; cursor:pointer; }
+    .orb-stage { position:relative; width:300px; height:300px; display:flex; align-items:center; justify-content:center; margin:4px 0; }
+    #orbCanvas { width:300px; height:300px; cursor:pointer; border-radius:50%; }
     .orb-hint { position:absolute; bottom:2px; font-size:0.74rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted); pointer-events:none; }
     .hud { width:100%; max-width:860px; display:flex; flex-direction:column; gap:12px; z-index:2; }
     .response-card { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:16px 20px; min-height:110px; max-height:250px; overflow-y:auto; backdrop-filter:blur(18px); line-height:1.65; font-size:0.95rem; }
@@ -41,7 +41,7 @@
     </div>
   </header>
   <main class="orb-stage">
-    <canvas id="orbCanvas" width="760" height="760"></canvas>
+    <canvas id="orbCanvas" width="520" height="520"></canvas>
     <div class="orb-hint" id="orbHint">Tap orb or Live for voice</div>
   </main>
   <section class="hud">
@@ -58,66 +58,57 @@
   <script>
     let orbState="idle", voiceEnabled=true, liveMode=false, currentAudio=null, isListening=false;
     const statusDot=document.getElementById("statusDot"), statusText=document.getElementById("statusText"), orbHint=document.getElementById("orbHint"), questionLine=document.getElementById("questionLine"), answerBody=document.getElementById("answerBody"), micBtn=document.getElementById("micBtn"), liveBtn=document.getElementById("liveBtn"), muteBtn=document.getElementById("muteBtn"), promptInput=document.getElementById("promptInput"), chatForm=document.getElementById("chatForm");
-    const CFG={ idle:{speed:1.0,amp:1.0,glow:22,label:"Idle · Orbiting"}, listening:{speed:3.0,amp:1.45,glow:42,label:"Listening · High Orbit"}, thinking:{speed:3.8,amp:1.25,glow:38,label:"Thinking · Analyzing"}, speaking:{speed:3.5,amp:1.65,glow:48,label:"Speaking · Active Orbit"} };
+    const CFG={ idle:{speed:1.0,amp:1.0,label:"Idle · Orbiting"}, listening:{speed:3.0,amp:1.4,label:"Listening · High Orbit"}, thinking:{speed:3.8,amp:1.25,label:"Thinking · Analyzing"}, speaking:{speed:3.5,amp:1.6,label:"Speaking · Active Orbit"} };
     function setOrbState(s){ orbState=s; statusText.textContent=liveMode&&s==="idle"?"Live · Ready":CFG[s].label; orbHint.textContent=s==="listening"?"Listening...":s==="speaking"?"Speaking... tap orb to interrupt":s==="thinking"?"Processing...":(liveMode?"Live Mode Active":"Tap orb or Live for voice"); }
 
-    const canvas=document.getElementById("orbCanvas"), ctx=canvas.getContext("2d"), W=canvas.width, H=canvas.height, CX=W/2, CY=H/2, R=250;
-    let spd=1, amp=1, glw=22, t=0;
+    const canvas=document.getElementById("orbCanvas"), ctx=canvas.getContext("2d"), W=canvas.width, H=canvas.height, CX=W/2, CY=H/2, R=180;
+    let spd=1, amp=1, t=0, lastTime=performance.now();
 
-    function drawOrbitRibbon(angle, phaseOffset, freq, heightScale, c1, c2, width, alpha){
+    // Precompute gradients once for zero per-frame allocation lag
+    const bgGrad=ctx.createRadialGradient(CX-40,CY-40,15,CX,CY,R);
+    bgGrad.addColorStop(0,"#090418"); bgGrad.addColorStop(0.75,"#04020a"); bgGrad.addColorStop(1,"#160b35");
+
+    const auraGrad=ctx.createRadialGradient(CX,CY,R*0.85,CX,CY,R*1.32);
+    auraGrad.addColorStop(0,"rgba(139,92,246,0.24)"); auraGrad.addColorStop(0.6,"rgba(56,189,248,0.08)"); auraGrad.addColorStop(1,"transparent");
+
+    const rimGrad=ctx.createLinearGradient(CX-R,CY-R,CX+R,CY+R);
+    rimGrad.addColorStop(0,"#7dd3fc"); rimGrad.addColorStop(0.45,"#c084fc"); rimGrad.addColorStop(1,"#7e22ce");
+
+    function drawOrbitRibbon(angle, phaseOffset, freq, heightScale, glowCol, coreCol){
       ctx.save();
       ctx.translate(CX,CY);
-      ctx.rotate(angle); // Full continuous 360-degree rotation
+      ctx.rotate(angle);
       ctx.globalCompositeOperation="screen";
-      const grad=ctx.createLinearGradient(-R,0,R,0);
-      grad.addColorStop(0,"transparent");
-      grad.addColorStop(0.2,c1);
-      grad.addColorStop(0.55,c2);
-      grad.addColorStop(0.85,c1);
-      grad.addColorStop(1,"transparent");
-
-      ctx.strokeStyle=grad;
-      ctx.lineWidth=width;
-      ctx.globalAlpha=alpha;
-      ctx.shadowColor=c2;
-      ctx.shadowBlur=glw;
       ctx.beginPath();
-      for(let x=-R*1.05;x<=R*1.05;x+=6){
-        const nx=x/R;
-        const env=Math.max(0,1-nx*nx*0.65);
-        const y=Math.sin(nx*freq+t+phaseOffset)*50*heightScale*amp*env + Math.cos(nx*1.8-t*0.7+phaseOffset)*22*amp*env;
-        if(x===-R*1.05) ctx.moveTo(x,y);
-        else ctx.lineTo(x,y);
+      for(let x=-R;x<=R;x+=10){
+        const nx=x/R, env=Math.max(0,1-nx*nx*0.65);
+        const y=Math.sin(nx*freq+t+phaseOffset)*36*heightScale*amp*env + Math.cos(nx*1.8-t*0.7+phaseOffset)*16*amp*env;
+        if(x===-R) ctx.moveTo(x,y); else ctx.lineTo(x,y);
       }
+      // Fast layered glow (replaces slow CPU shadowBlur)
+      ctx.strokeStyle=glowCol;
+      ctx.lineWidth=12;
+      ctx.globalAlpha=0.22;
       ctx.stroke();
 
-      ctx.lineTo(R*1.05,85);
-      ctx.lineTo(-R*1.05,85);
-      ctx.closePath();
-      const fillG=ctx.createLinearGradient(0,-40,0,75);
-      fillG.addColorStop(0,c2+"44");
-      fillG.addColorStop(0.6,c1+"18");
-      fillG.addColorStop(1,"transparent");
-      ctx.fillStyle=fillG;
-      ctx.shadowBlur=0;
-      ctx.fill();
+      ctx.strokeStyle=coreCol;
+      ctx.lineWidth=2.4;
+      ctx.globalAlpha=0.9;
+      ctx.stroke();
       ctx.restore();
     }
 
-    function draw(){
+    function draw(now){
+      const dt=Math.min(0.05,(now-lastTime)/1000);
+      lastTime=now;
       const target=CFG[orbState];
       spd+=(target.speed-spd)*0.08;
       amp+=(target.amp-amp)*0.08;
-      glw+=(target.glow-glw)*0.08;
-      t+=0.022*spd;
+      t+=dt*1.35*spd;
 
       ctx.clearRect(0,0,W,H);
 
-      const aura=ctx.createRadialGradient(CX,CY,R*0.85,CX,CY,R*1.32);
-      aura.addColorStop(0,"rgba(139,92,246,0.22)");
-      aura.addColorStop(0.6,"rgba(56,189,248,0.08)");
-      aura.addColorStop(1,"transparent");
-      ctx.fillStyle=aura;
+      ctx.fillStyle=auraGrad;
       ctx.beginPath();
       ctx.arc(CX,CY,R*1.32,0,Math.PI*2);
       ctx.fill();
@@ -127,69 +118,49 @@
       ctx.arc(CX,CY,R,0,Math.PI*2);
       ctx.clip();
 
-      const bg=ctx.createRadialGradient(CX-60,CY-60,20,CX,CY,R);
-      bg.addColorStop(0,"#090418");
-      bg.addColorStop(0.75,"#04020a");
-      bg.addColorStop(1,"#160b35");
-      ctx.fillStyle=bg;
+      ctx.fillStyle=bgGrad;
       ctx.fillRect(CX-R,CY-R,R*2,R*2);
 
-      // Continuous 360-degree orbiting ribbons inside the glass sphere
-      drawOrbitRibbon(t*0.55,        0.0, 2.6, 1.15, "#38bdf8", "#a855f7", 3.5, 0.88);
-      drawOrbitRibbon(-t*0.42+1.2,   1.7, 2.2, 0.95, "#8b5cf6", "#ec4899", 3.0, 0.80);
-      drawOrbitRibbon(t*0.70+2.4,    3.1, 2.8, 0.85, "#fb923c", "#fde047", 4.0, 0.92);
-      drawOrbitRibbon(-t*0.60+3.7,   4.4, 3.1, 0.65, "#f97316", "#f472b6", 2.4, 0.76);
-      drawOrbitRibbon(t*0.48+5.0,    5.5, 2.0, 1.05, "#60a5fa", "#c084fc", 2.6, 0.74);
+      // Continuous 360-degree orbiting ribbons
+      drawOrbitRibbon(t*0.55,      0.0, 2.6, 1.15, "#38bdf8", "#a855f7");
+      drawOrbitRibbon(-t*0.42+1.2, 1.7, 2.2, 0.95, "#8b5cf6", "#ec4899");
+      drawOrbitRibbon(t*0.70+2.4,  3.1, 2.8, 0.85, "#fb923c", "#fde047");
+      drawOrbitRibbon(-t*0.60+3.7, 4.4, 3.1, 0.65, "#f97316", "#f472b6");
+      drawOrbitRibbon(t*0.48+5.0,  5.5, 2.0, 1.05, "#60a5fa", "#c084fc");
 
+      // Fast inner glass rim & orbiting light arcs
       ctx.globalCompositeOperation="screen";
-      const innerRim=ctx.createLinearGradient(CX-R,CY-R,CX+R,CY+R);
-      innerRim.addColorStop(0,"rgba(125,211,252,0.95)");
-      innerRim.addColorStop(0.35,"rgba(168,85,247,0.75)");
-      innerRim.addColorStop(0.7,"rgba(217,70,239,0.85)");
-      innerRim.addColorStop(1,"rgba(139,92,246,0.9)");
-      ctx.strokeStyle=innerRim;
-      ctx.lineWidth=14;
-      ctx.shadowColor="#c084fc";
-      ctx.shadowBlur=glw;
+      ctx.strokeStyle=rimGrad;
+      ctx.lineWidth=10;
+      ctx.globalAlpha=0.45;
       ctx.beginPath();
       ctx.arc(CX,CY,R-4,0,Math.PI*2);
       ctx.stroke();
 
-      // 360-degree orbiting specular light arcs along the rim
-      ctx.strokeStyle="rgba(255,255,255,0.72)";
-      ctx.lineWidth=4;
-      ctx.shadowColor="#7dd3fc";
-      ctx.shadowBlur=18;
+      ctx.strokeStyle="rgba(255,255,255,0.75)";
+      ctx.lineWidth=3.5;
+      ctx.globalAlpha=0.85;
       ctx.beginPath();
-      ctx.arc(CX,CY,R-5,t*0.8,t*0.8+Math.PI*0.42);
+      ctx.arc(CX,CY,R-4,t*0.85,t*0.85+Math.PI*0.42);
       ctx.stroke();
 
-      ctx.strokeStyle="rgba(251,146,60,0.65)";
-      ctx.lineWidth=3;
-      ctx.shadowColor="#fb923c";
+      ctx.strokeStyle="rgba(251,146,60,0.85)";
+      ctx.lineWidth=2.5;
       ctx.beginPath();
-      ctx.arc(CX,CY,R-8,-t*0.65,-t*0.65+Math.PI*0.32);
+      ctx.arc(CX,CY,R-7,-t*0.65,-t*0.65+Math.PI*0.32);
       ctx.stroke();
 
       ctx.restore();
 
-      ctx.save();
-      const outerRim=ctx.createLinearGradient(CX-R,CY-R,CX+R,CY+R);
-      outerRim.addColorStop(0,"#7dd3fc");
-      outerRim.addColorStop(0.5,"#c084fc");
-      outerRim.addColorStop(1,"#7e22ce");
-      ctx.strokeStyle=outerRim;
-      ctx.lineWidth=3.5;
-      ctx.shadowColor="#a855f7";
-      ctx.shadowBlur=glw*0.8;
+      ctx.strokeStyle=rimGrad;
+      ctx.lineWidth=3;
       ctx.beginPath();
       ctx.arc(CX,CY,R,0,Math.PI*2);
       ctx.stroke();
-      ctx.restore();
 
       requestAnimationFrame(draw);
     }
-    draw();
+    requestAnimationFrame(draw);
 
     function resumeLive(){ if(liveMode&&rec&&!isListening) setTimeout(()=>{ if(liveMode&&!isListening&&orbState!=="thinking") try{rec.start();}catch(_){} },250); }
     function stopAudio(){ if(currentAudio){currentAudio.pause(); currentAudio=null;} window.speechSynthesis?.cancel(); }
