@@ -61,6 +61,10 @@ async def synthesize_male_speech_base64(text: str) -> str:
 def serve_home():
     return FileResponse(BASE_DIR / "index.html")
 
+@app.get("/logo.png")
+def serve_logo():
+    return FileResponse(BASE_DIR / "logo.png")
+
 @app.post("/api/chat")
 async def chat_endpoint(
     prompt: str = Form(""),
