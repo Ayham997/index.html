@@ -68,12 +68,7 @@
       if(audioUnlocked) return;
       audioUnlocked=true;
       player.src=SILENT_WAV;
-      player.play().then(()=>player.pause()).catch(()=>{ audioUnlocked=false; });
-      if("speechSynthesis" in window){
-        const u=new SpeechSynthesisUtterance("");
-        u.volume=0;
-        window.speechSynthesis.speak(u);
-      }
+      player.play().catch(()=>{ audioUnlocked=false; });
     }
 
     // --- 60 FPS 3D Projected Holographic Orb ---
@@ -133,23 +128,13 @@
     }
     requestAnimationFrame(draw);
 
-    // --- Non-Overlapping Voice Control ---
-    function stopMicNow(){
-      clearTimeout(resumeTimer);
-      if(rec && isListening){
-        try{ rec.abort(); }catch(_){}
-        isListening=false;
-        micBtn.classList.remove("recording");
-        micBtn.textContent="🎙️ Speak";
-      }
-    }
-
     function stopAudio(){
       clearTimeout(resumeTimer);
       player.onended=null; player.onerror=null;
-      player.pause();
-      if(player.src && player.src!==SILENT_WAV) player.currentTime=0;
-      window.speechSynthesis?.cancel();
+      if(!player.paused) player.pause();
+      if("speechSynthesis" in window && window.speechSynthesis.speaking){
+        window.speechSynthesis.cancel();
+      }
     }
 
     function resumeLive(){
@@ -170,7 +155,6 @@
 
     function speak(text, b64, mime, reqId){
       if(reqId !== activeRequestId) return;
-      stopMicNow(); // Guarantee mic is off while speaking
       if(!voiceEnabled){ finishSpeaking(reqId); return; }
       stopAudio();
       if(b64){
@@ -187,7 +171,6 @@
     function fallbackTTS(text, reqId){
       if(reqId !== activeRequestId) return;
       if(!("speechSynthesis" in window)){ finishSpeaking(reqId); return; }
-      window.speechSynthesis.cancel();
       const voices=window.speechSynthesis.getVoices();
       const male=voices.find(v=>v.lang.startsWith("en")&&["andrew","guy","ryan","daniel","david","alex","mark","male"].some(k=>v.name.toLowerCase().includes(k)));
       const u=new SpeechSynthesisUtterance(text.replace(/[*_`#]/g,""));
@@ -201,7 +184,6 @@
 
     async function ask(text){
       const reqId=++activeRequestId;
-      stopMicNow();
       stopAudio();
       setOrbState("thinking");
       questionLine.textContent=`You: ${text}`;
@@ -213,7 +195,7 @@
       try{
         const res=await fetch("/api/chat",{method:"POST",body:fd});
         const d=await res.json();
-        if(reqId !== activeRequestId) return; // Ignore stale response if interrupted
+        if(reqId !== activeRequestId) return;
         if(!res.ok) throw new Error(d.detail||"Request failed");
         answerBody.textContent=d.answer;
         speak(d.answer, d.audio_base64, d.audio_mime, reqId);
@@ -246,21 +228,19 @@
       rec.onstart=()=>{ isListening=true; setOrbState("listening"); micBtn.classList.add("recording"); micBtn.textContent="⏹️ Listening"; };
       rec.onresult=(e)=>{
         const transcript=e.results[0][0].transcript;
-        stopMicNow();
-        ask(transcript);
+        if(transcript) ask(transcript);
       };
       rec.onerror=(e)=>{
         isListening=false;
         micBtn.classList.remove("recording");
         micBtn.textContent="🎙️ Speak";
-        if(liveMode && (e.error==="no-speech" || e.error==="aborted") && orbState!=="thinking" && orbState!=="speaking"){
+        if(liveMode && e.error==="no-speech" && orbState!=="thinking" && orbState!=="speaking"){
           setOrbState("idle");
           resumeLive();
           return;
         }
-        if(e.error!=="aborted"){
-          liveMode=false; liveBtn.textContent="✨ Live Off"; liveBtn.classList.remove("live-active"); setOrbState("idle");
-        }
+        liveMode=false; liveBtn.textContent="✨ Live Off"; liveBtn.classList.remove("live-active");
+        if(orbState==="listening") setOrbState("idle");
       };
       rec.onend=()=>{
         isListening=false;
@@ -279,12 +259,11 @@
       if(liveMode){
         activeRequestId++;
         stopAudio();
-        setOrbState("idle");
         if(!isListening) try{ rec.start(); }catch(_){}
       }else{
         activeRequestId++;
-        stopMicNow();
         stopAudio();
+        if(isListening) try{ rec.stop(); }catch(_){}
         setOrbState("idle");
       }
     };
@@ -299,7 +278,7 @@
         try{ rec.start(); }catch(_){}
         return;
       }
-      if(isListening){ stopMicNow(); setOrbState("idle"); }
+      if(isListening){ try{ rec.stop(); }catch(_){} }
       else{ stopAudio(); try{ rec.start(); }catch(_){} }
     }
     micBtn.onclick=toggleMic; canvas.onclick=toggleMic;
