@@ -57,11 +57,11 @@
   </section>
   <script>
     let orbState="idle", voiceEnabled=true, liveMode=false, isListening=false, audioUnlocked=false;
+    let activeRequestId=0, resumeTimer=null;
     const statusDot=document.getElementById("statusDot"), statusText=document.getElementById("statusText"), orbHint=document.getElementById("orbHint"), questionLine=document.getElementById("questionLine"), answerBody=document.getElementById("answerBody"), micBtn=document.getElementById("micBtn"), liveBtn=document.getElementById("liveBtn"), muteBtn=document.getElementById("muteBtn"), promptInput=document.getElementById("promptInput"), chatForm=document.getElementById("chatForm");
     const CFG={ idle:{speed:1.0,pulse:0.04,label:"Idle · 3D Orbit"}, listening:{speed:2.8,pulse:0.12,label:"Listening · High Orbit"}, thinking:{speed:3.6,pulse:0.10,label:"Thinking · Analyzing"}, speaking:{speed:3.3,pulse:0.16,label:"Speaking · Active Orbit"} };
     function setOrbState(s){ orbState=s; statusText.textContent=liveMode&&s==="idle"?"Live · Ready":CFG[s].label; orbHint.textContent=s==="listening"?"Listening...":s==="speaking"?"Speaking... tap orb to interrupt":s==="thinking"?"Processing...":(liveMode?"Live Mode Active":"Tap orb or Live for voice"); }
 
-    // Persistent audio player unlocked on first user gesture (required on iPad/iOS)
     const player=new Audio();
     const SILENT_WAV="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
     function unlockAudio(){
@@ -133,49 +133,175 @@
     }
     requestAnimationFrame(draw);
 
-    function resumeLive(){ if(liveMode&&rec&&!isListening) setTimeout(()=>{ if(liveMode&&!isListening&&orbState!=="thinking") try{rec.start();}catch(_){} },250); }
-    function stopAudio(){ player.pause(); player.currentTime=0; window.speechSynthesis?.cancel(); }
-    function speak(text,b64,mime){
-      if(!voiceEnabled){ setOrbState("idle"); resumeLive(); return; }
+    // --- Non-Overlapping Voice Control ---
+    function stopMicNow(){
+      clearTimeout(resumeTimer);
+      if(rec && isListening){
+        try{ rec.abort(); }catch(_){}
+        isListening=false;
+        micBtn.classList.remove("recording");
+        micBtn.textContent="🎙️ Speak";
+      }
+    }
+
+    function stopAudio(){
+      clearTimeout(resumeTimer);
+      player.onended=null; player.onerror=null;
+      player.pause();
+      if(player.src && player.src!==SILENT_WAV) player.currentTime=0;
+      window.speechSynthesis?.cancel();
+    }
+
+    function resumeLive(){
+      clearTimeout(resumeTimer);
+      if(!liveMode || !rec) return;
+      resumeTimer=setTimeout(()=>{
+        if(liveMode && !isListening && orbState==="idle"){
+          try{ rec.start(); }catch(_){}
+        }
+      }, 500);
+    }
+
+    function finishSpeaking(reqId){
+      if(reqId !== activeRequestId) return;
+      setOrbState("idle");
+      resumeLive();
+    }
+
+    function speak(text, b64, mime, reqId){
+      if(reqId !== activeRequestId) return;
+      stopMicNow(); // Guarantee mic is off while speaking
+      if(!voiceEnabled){ finishSpeaking(reqId); return; }
       stopAudio();
       if(b64){
         player.src=`data:${mime};base64,${b64}`;
         setOrbState("speaking");
-        player.onended=()=>{ setOrbState("idle"); resumeLive(); };
-        player.onerror=()=>fallbackTTS(text);
-        player.play().catch(()=>fallbackTTS(text));
-      } else fallbackTTS(text);
+        player.onended=()=>finishSpeaking(reqId);
+        player.onerror=()=>fallbackTTS(text, reqId);
+        player.play().catch(()=>fallbackTTS(text, reqId));
+      } else {
+        fallbackTTS(text, reqId);
+      }
     }
-    function fallbackTTS(text){
-      if(!("speechSynthesis" in window)){ setOrbState("idle"); resumeLive(); return; }
+
+    function fallbackTTS(text, reqId){
+      if(reqId !== activeRequestId) return;
+      if(!("speechSynthesis" in window)){ finishSpeaking(reqId); return; }
+      window.speechSynthesis.cancel();
       const voices=window.speechSynthesis.getVoices();
       const male=voices.find(v=>v.lang.startsWith("en")&&["andrew","guy","ryan","daniel","david","alex","mark","male"].some(k=>v.name.toLowerCase().includes(k)));
       const u=new SpeechSynthesisUtterance(text.replace(/[*_`#]/g,""));
       if(male) u.voice=male;
       u.pitch=0.88;
-      u.onstart=()=>setOrbState("speaking");
-      u.onend=()=>{ setOrbState("idle"); resumeLive(); };
-      u.onerror=()=>{ setOrbState("idle"); resumeLive(); };
+      u.onstart=()=>{ if(reqId===activeRequestId) setOrbState("speaking"); };
+      u.onend=()=>finishSpeaking(reqId);
+      u.onerror=()=>finishSpeaking(reqId);
       window.speechSynthesis.speak(u);
     }
+
     async function ask(text){
-      setOrbState("thinking"); questionLine.textContent=`You: ${text}`; answerBody.textContent="Thinking...";
-      const fd=new FormData(); fd.append("prompt",text); fd.append("model","gemini-3.5-flash-lite"); fd.append("voice_output",String(voiceEnabled));
-      try{ const res=await fetch("/api/chat",{method:"POST",body:fd}); const d=await res.json(); if(!res.ok) throw new Error(d.detail||"Request failed"); answerBody.textContent=d.answer; speak(d.answer,d.audio_base64,d.audio_mime); }
-      catch(e){ answerBody.textContent=`Error: ${e.message}`; setOrbState("idle"); resumeLive(); }
+      const reqId=++activeRequestId;
+      stopMicNow();
+      stopAudio();
+      setOrbState("thinking");
+      questionLine.textContent=`You: ${text}`;
+      answerBody.textContent="Thinking...";
+      const fd=new FormData();
+      fd.append("prompt",text);
+      fd.append("model","gemini-3.5-flash-lite");
+      fd.append("voice_output",String(voiceEnabled));
+      try{
+        const res=await fetch("/api/chat",{method:"POST",body:fd});
+        const d=await res.json();
+        if(reqId !== activeRequestId) return; // Ignore stale response if interrupted
+        if(!res.ok) throw new Error(d.detail||"Request failed");
+        answerBody.textContent=d.answer;
+        speak(d.answer, d.audio_base64, d.audio_mime, reqId);
+      }catch(e){
+        if(reqId !== activeRequestId) return;
+        answerBody.textContent=`Error: ${e.message}`;
+        finishSpeaking(reqId);
+      }
     }
-    muteBtn.onclick=()=>{ unlockAudio(); voiceEnabled=!voiceEnabled; muteBtn.textContent=voiceEnabled?"🔊 Male Voice On":"🔇 Muted"; if(!voiceEnabled){stopAudio();setOrbState("idle");} };
-    chatForm.onsubmit=(e)=>{ e.preventDefault(); unlockAudio(); const t=promptInput.value.trim(); if(!t)return; promptInput.value=""; ask(t); };
+
+    muteBtn.onclick=()=>{
+      unlockAudio();
+      voiceEnabled=!voiceEnabled;
+      muteBtn.textContent=voiceEnabled?"🔊 Male Voice On":"🔇 Muted";
+      if(!voiceEnabled){ activeRequestId++; stopAudio(); setOrbState("idle"); resumeLive(); }
+    };
+
+    chatForm.onsubmit=(e)=>{
+      e.preventDefault();
+      unlockAudio();
+      const t=promptInput.value.trim();
+      if(!t) return;
+      promptInput.value="";
+      ask(t);
+    };
+
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null;
     if(SR){
-      rec=new SR(); rec.lang="en-US";
+      rec=new SR(); rec.lang="en-US"; rec.interimResults=false;
       rec.onstart=()=>{ isListening=true; setOrbState("listening"); micBtn.classList.add("recording"); micBtn.textContent="⏹️ Listening"; };
-      rec.onresult=(e)=>ask(e.results[0][0].transcript);
-      rec.onerror=(e)=>{ isListening=false; if(liveMode&&e.error==="no-speech"){resumeLive();return;} liveMode=false; liveBtn.textContent="✨ Live Off"; liveBtn.classList.remove("live-active"); setOrbState("idle"); };
-      rec.onend=()=>{ isListening=false; micBtn.classList.remove("recording"); micBtn.textContent="🎙️ Speak"; if(orbState==="listening")setOrbState("idle"); };
+      rec.onresult=(e)=>{
+        const transcript=e.results[0][0].transcript;
+        stopMicNow();
+        ask(transcript);
+      };
+      rec.onerror=(e)=>{
+        isListening=false;
+        micBtn.classList.remove("recording");
+        micBtn.textContent="🎙️ Speak";
+        if(liveMode && (e.error==="no-speech" || e.error==="aborted") && orbState!=="thinking" && orbState!=="speaking"){
+          setOrbState("idle");
+          resumeLive();
+          return;
+        }
+        if(e.error!=="aborted"){
+          liveMode=false; liveBtn.textContent="✨ Live Off"; liveBtn.classList.remove("live-active"); setOrbState("idle");
+        }
+      };
+      rec.onend=()=>{
+        isListening=false;
+        micBtn.classList.remove("recording");
+        micBtn.textContent="🎙️ Speak";
+        if(orbState==="listening"){ setOrbState("idle"); resumeLive(); }
+      };
     }
-    liveBtn.onclick=()=>{ unlockAudio(); if(!rec)return; liveMode=!liveMode; liveBtn.textContent=liveMode?"🟢 Live On":"✨ Live Off"; liveBtn.classList.toggle("live-active",liveMode); if(liveMode){stopAudio();if(!isListening)try{rec.start();}catch(_){}}else{stopAudio();if(isListening)rec.stop();setOrbState("idle");} };
-    function toggleMic(){ unlockAudio(); if(!rec)return; if(orbState==="speaking"){stopAudio();try{rec.start();}catch(_){}return;} if(isListening)rec.stop(); else{stopAudio();rec.start();} }
+
+    liveBtn.onclick=()=>{
+      unlockAudio();
+      if(!rec) return;
+      liveMode=!liveMode;
+      liveBtn.textContent=liveMode?"🟢 Live On":"✨ Live Off";
+      liveBtn.classList.toggle("live-active",liveMode);
+      if(liveMode){
+        activeRequestId++;
+        stopAudio();
+        setOrbState("idle");
+        if(!isListening) try{ rec.start(); }catch(_){}
+      }else{
+        activeRequestId++;
+        stopMicNow();
+        stopAudio();
+        setOrbState("idle");
+      }
+    };
+
+    function toggleMic(){
+      unlockAudio();
+      if(!rec) return;
+      if(orbState==="speaking" || orbState==="thinking"){
+        activeRequestId++;
+        stopAudio();
+        setOrbState("idle");
+        try{ rec.start(); }catch(_){}
+        return;
+      }
+      if(isListening){ stopMicNow(); setOrbState("idle"); }
+      else{ stopAudio(); try{ rec.start(); }catch(_){} }
+    }
     micBtn.onclick=toggleMic; canvas.onclick=toggleMic;
   </script>
 </body>
