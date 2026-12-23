@@ -16,7 +16,6 @@ from google.genai import types
 
 app = FastAPI(title="Jarvis")
 
-# Closest free OG Jarvis-style British male voice
 MALE_VOICE = "en-GB-RyanNeural"
 VOICE_RATE = "-4%"
 VOICE_PITCH = "-3Hz"
@@ -97,7 +96,10 @@ PC_CONTROL_PROMPT = (
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_FILE = os.path.join(BASE_DIR, "index.html")
-ACTION_REGEX = re.compile(r"\[\[ACTION:(open\vert{}close\vert{}system):([a-z0-9_]+)\]\]", re.IGNORECASE)
+ACTION_REGEX = re.compile(
+    r"\[\s*\[\s*ACTION\s*:\s*(open|close|system)\s*:\s*([a-z0-9_]+)\s*\]\s*\]",
+    re.IGNORECASE,
+)
 
 
 def get_client() -> genai.Client:
@@ -116,12 +118,12 @@ def token_matches(provided: str) -> bool:
 
 def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
     match = ACTION_REGEX.search(reply)
+    cleaned_reply = ACTION_REGEX.sub("", reply).strip()
     if not match:
-        return reply, None
+        return cleaned_reply, None
 
     kind = match.group(1).lower()
     target = match.group(2).lower()
-    cleaned_reply = ACTION_REGEX.sub("", reply).strip()
 
     valid = (
         (kind == "open" and target in ALLOWED_OPEN_APPS)
@@ -311,6 +313,7 @@ async def chat(
             if action:
                 PENDING_COMMANDS.append(action)
                 queued_action = {"kind": action["kind"], "target": action["target"]}
+                print(f"[Jarvis] Queued PC action: {queued_action}", flush=True)
         else:
             reply = ACTION_REGEX.sub("", raw_reply).strip()
 
