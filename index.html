@@ -34,7 +34,7 @@
     }
     header {
       width: 100%;
-      max-width: 960px;
+      max-width: 1000px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -95,6 +95,11 @@
       background: rgba(56, 189, 248, 0.2);
       box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
     }
+    .icon-btn.wake-active {
+      border-color: var(--orange);
+      background: rgba(251, 146, 60, 0.2);
+      box-shadow: 0 0 16px rgba(251, 146, 60, 0.35);
+    }
     .icon-btn.pc-active {
       border-color: #22c55e;
       background: rgba(34, 197, 94, 0.18);
@@ -124,6 +129,8 @@
       text-transform: uppercase;
       color: var(--muted);
       pointer-events: none;
+      text-align: center;
+      white-space: nowrap;
     }
     .chat-log {
       width: 100%;
@@ -226,7 +233,6 @@
       box-shadow: 0 0 18px rgba(34, 211, 238, 0.45);
     }
 
-    /* Built-in PC Control Modal (never blocked by browsers) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -317,6 +323,7 @@
     </div>
     <div class="controls-top">
       <button class="icon-btn" id="pcToggle" type="button">PC Off</button>
+      <button class="icon-btn" id="wakeToggle" type="button">Wake Off</button>
       <button class="icon-btn" id="liveToggle" type="button">Live Off</button>
       <button class="icon-btn live-active" id="voiceToggle" type="button">British Voice On</button>
       <button class="icon-btn" id="clearBtn" type="button" title="Reset conversation memory">Clear</button>
@@ -325,13 +332,13 @@
 
   <div class="orb-stage">
     <canvas id="orbCanvas" width="560" height="560" aria-label="Jarvis 3D Holographic Orb"></canvas>
-    <div class="orb-hint" id="orbHint">Tap orb to speak</div>
+    <div class="orb-hint" id="orbHint">Tap Wake On to say "Jarvis"</div>
   </div>
 
   <div class="chat-log" id="chatLog">
     <div class="msg model">
       <div class="msg-meta"><span>Jarvis</span></div>
-      <div>At your service, sir. Tap "PC Off" and enter your secret token to unlock PC app control.</div>
+      <div>At your service, sir. Tap "Wake Off" to turn on hands-free "Jarvis" wake-word mode.</div>
     </div>
   </div>
 
@@ -341,7 +348,6 @@
     <button class="action-btn" id="sendBtn" type="submit">Send</button>
   </form>
 
-  <!-- In-page PC Control Token Modal -->
   <div class="modal-backdrop" id="pcModal" role="dialog" aria-modal="true" aria-labelledby="pcModalTitle">
     <div class="modal-card">
       <div class="modal-title" id="pcModalTitle">PC App Control</div>
@@ -364,6 +370,7 @@
     const chatForm = document.getElementById("chatForm");
     const micBtn = document.getElementById("micBtn");
     const pcToggle = document.getElementById("pcToggle");
+    const wakeToggle = document.getElementById("wakeToggle");
     const liveToggle = document.getElementById("liveToggle");
     const voiceToggle = document.getElementById("voiceToggle");
     const clearBtn = document.getElementById("clearBtn");
@@ -377,6 +384,26 @@
     const canvas = document.getElementById("orbCanvas");
     const ctx = canvas.getContext("2d");
 
+    // Movie-style Jarvis wake responses
+    const WAKE_LINES = [
+      "At your service, sir.",
+      "At your command, sir.",
+      "Online and ready, sir. What can I do for you?",
+      "Always a pleasure, sir. How may I assist?",
+      "Systems are standing by, sir.",
+      "Listening, sir. Go ahead.",
+      "Right here, sir. What's the plan?",
+      "Yes, sir? Ready when you are.",
+    ];
+    let lastWakeIndex = -1;
+
+    function pickWakeLine() {
+      let idx = Math.floor(Math.random() * WAKE_LINES.length);
+      if (idx === lastWakeIndex) idx = (idx + 1) % WAKE_LINES.length;
+      lastWakeIndex = idx;
+      return WAKE_LINES[idx];
+    }
+
     function updateClock() {
       const now = new Date();
       clockDisplay.textContent = now.toLocaleString(undefined, {
@@ -388,10 +415,9 @@
     updateClock();
     setInterval(updateClock, 15000);
 
+    // PC Control Token Modal
     let pcToken = "";
-    try {
-      pcToken = localStorage.getItem("jarvis_pc_token") || "";
-    } catch (_) {}
+    try { pcToken = localStorage.getItem("jarvis_pc_token") || ""; } catch (_) {}
 
     function updatePcButton() {
       const active = Boolean(pcToken.trim());
@@ -412,26 +438,17 @@
       setTimeout(() => pcTokenInput.focus(), 50);
     }
 
-    function closePcModal() {
-      pcModal.classList.remove("open");
-    }
+    function closePcModal() { pcModal.classList.remove("open"); }
 
     pcToggle.addEventListener("click", openPcModal);
     pcCancelBtn.addEventListener("click", closePcModal);
-    pcModal.addEventListener("click", (e) => {
-      if (e.target === pcModal) closePcModal();
-    });
+    pcModal.addEventListener("click", (e) => { if (e.target === pcModal) closePcModal(); });
 
     pcSaveBtn.addEventListener("click", () => {
       const val = pcTokenInput.value.trim();
-      if (!val) {
-        pcTokenInput.focus();
-        return;
-      }
+      if (!val) { pcTokenInput.focus(); return; }
       pcToken = val;
-      try {
-        localStorage.setItem("jarvis_pc_token", pcToken);
-      } catch (_) {}
+      try { localStorage.setItem("jarvis_pc_token", pcToken); } catch (_) {}
       updatePcButton();
       closePcModal();
       appendMessage("model", "PC Control is enabled, sir. Ready to launch your apps.");
@@ -439,32 +456,31 @@
 
     pcDisableBtn.addEventListener("click", () => {
       pcToken = "";
-      try {
-        localStorage.removeItem("jarvis_pc_token");
-      } catch (_) {}
+      try { localStorage.removeItem("jarvis_pc_token"); } catch (_) {}
       updatePcButton();
       closePcModal();
       appendMessage("model", "PC Control turned off.");
     });
 
     pcTokenInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        pcSaveBtn.click();
-      } else if (e.key === "Escape") {
-        closePcModal();
-      }
+      if (e.key === "Enter") { e.preventDefault(); pcSaveBtn.click(); }
+      else if (e.key === "Escape") closePcModal();
     });
 
+    // App State
     let conversationHistory = [];
-    let mode = "idle";
+    let mode = "idle"; // idle | listening | thinking | speaking
     let voiceEnabled = true;
+    let wakeMode = false;
     let liveMode = false;
+    let awaitingCommand = false;
+    let awaitingTimer = null;
     let isListening = false;
     let isBusy = false;
     let activeRequestId = 0;
-    let liveResumeTimer = null;
+    let resumeTimer = null;
 
+    // Persistent audio player unlocked for iPad / iOS Safari
     const audioPlayer = new Audio();
     audioPlayer.preload = "auto";
     let audioUnlocked = false;
@@ -478,16 +494,11 @@
         audioPlayer.src = SILENT_WAV;
         const p = audioPlayer.play();
         if (p && typeof p.then === "function") {
-          p.then(() => {
-            audioPlayer.pause();
-            audioPlayer.currentTime = 0;
-          }).catch(() => {});
+          p.then(() => { audioPlayer.pause(); audioPlayer.currentTime = 0; }).catch(() => {});
         }
       } catch (_) {}
       if ("speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.getVoices();
-        } catch (_) {}
+        try { window.speechSynthesis.getVoices(); } catch (_) {}
       }
     }
 
@@ -517,7 +528,6 @@
 
       const body = document.createElement("div");
       body.textContent = text;
-
       wrap.appendChild(meta);
       wrap.appendChild(body);
       chatLog.appendChild(wrap);
@@ -525,48 +535,60 @@
       return wrap;
     }
 
+    function defaultHint() {
+      if (awaitingCommand) return "Listening for your command...";
+      if (wakeMode) return 'Say "Jarvis" to activate';
+      if (liveMode) return "Live Mode active";
+      return "Tap orb to speak";
+    }
+
     function setState(newMode, label, hint) {
       mode = newMode;
       statusText.textContent = label;
       statusDot.className = "status-dot" + (newMode === "idle" ? "" : " " + newMode);
-      orbHint.textContent = hint || "Tap orb to speak";
+      orbHint.textContent = hint || defaultHint();
       micBtn.classList.toggle("recording", newMode === "listening");
     }
 
-    function clearLiveTimer() {
-      if (liveResumeTimer) {
-        clearTimeout(liveResumeTimer);
-        liveResumeTimer = null;
+    function clearTimers() {
+      if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+      if (awaitingTimer) { clearTimeout(awaitingTimer); awaitingTimer = null; }
+    }
+
+    function setAwaitingCommand(active) {
+      awaitingCommand = active;
+      if (awaitingTimer) { clearTimeout(awaitingTimer); awaitingTimer = null; }
+      if (active) {
+        awaitingTimer = setTimeout(() => {
+          awaitingCommand = false;
+          if (!isBusy && wakeMode) {
+            setState("idle", 'Waiting for "Jarvis"', 'Say "Jarvis" to activate');
+          }
+        }, 12000);
       }
     }
 
     function stopCurrentSpeech() {
-      try {
-        audioPlayer.pause();
-        audioPlayer.currentTime = 0;
-      } catch (_) {}
+      try { audioPlayer.pause(); audioPlayer.currentTime = 0; } catch (_) {}
       if ("speechSynthesis" in window && window.speechSynthesis.speaking) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch (_) {}
+        try { window.speechSynthesis.cancel(); } catch (_) {}
       }
     }
 
-    function scheduleResumeLive() {
-      clearLiveTimer();
-      if (!liveMode) return;
-      liveResumeTimer = setTimeout(() => {
-        if (liveMode && !isBusy && !isListening) {
-          startListening();
+    function scheduleAutoListen(delayMs = 450) {
+      if (resumeTimer) clearTimeout(resumeTimer);
+      if (!liveMode && !wakeMode && !awaitingCommand) return;
+      resumeTimer = setTimeout(() => {
+        if ((liveMode || wakeMode || awaitingCommand) && !isBusy && !isListening) {
+          startListening(true);
         }
-      }, 500);
+      }, delayMs);
     }
 
     function pickBritishMaleVoice() {
       if (!("speechSynthesis" in window)) return null;
       const voices = window.speechSynthesis.getVoices() || [];
       if (!voices.length) return null;
-
       const preferredNames = [
         "daniel",
         "google uk english male",
@@ -582,14 +604,8 @@
         const match = voices.find((v) => v.name.toLowerCase().includes(target));
         if (match) return match;
       }
-      const ukVoice = voices.find(
-        (v) => v.lang && v.lang.toLowerCase().startsWith("en-gb")
-      );
-      return (
-        ukVoice ||
-        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) ||
-        voices[0]
-      );
+      const ukVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-gb"));
+      return ukVoice || voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) || voices[0];
     }
 
     function speakBrowserFallback(text, reqId, onDone) {
@@ -598,11 +614,8 @@
         return;
       }
       if (window.speechSynthesis.speaking) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch (_) {}
+        try { window.speechSynthesis.cancel(); } catch (_) {}
       }
-
       const utter = new SpeechSynthesisUtterance(text);
       const voice = pickBritishMaleVoice();
       if (voice) utter.voice = voice;
@@ -611,26 +624,37 @@
       utter.pitch = 0.92;
 
       let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        onDone();
-      };
+      const finish = () => { if (!finished) { finished = true; onDone(); } };
       utter.onend = finish;
       utter.onerror = finish;
-      try {
-        window.speechSynthesis.speak(utter);
-      } catch (_) {
-        finish();
-      }
+      try { window.speechSynthesis.speak(utter); } catch (_) { finish(); }
+    }
+
+    function triggerWakeGreeting() {
+      stopRecognitionQuietly();
+      stopCurrentSpeech();
+      const reqId = ++activeRequestId;
+      isBusy = true;
+      const line = pickWakeLine();
+      appendMessage("model", line, "Wake");
+      setState("speaking", "At your service", line);
+
+      speakBrowserFallback(line, reqId, () => {
+        if (reqId !== activeRequestId) return;
+        isBusy = false;
+        setAwaitingCommand(true);
+        setState("listening", "Listening...", "Speak your command");
+        scheduleAutoListen(250);
+      });
     }
 
     function playReplyAudio(text, audioBase64, reqId) {
       const finishAll = () => {
         if (reqId !== activeRequestId) return;
         isBusy = false;
-        setState("idle", "Jarvis Online", liveMode ? "Live Mode active" : "Tap orb to speak");
-        scheduleResumeLive();
+        const idleLabel = wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online";
+        setState("idle", idleLabel, defaultHint());
+        scheduleAutoListen(500);
       };
 
       if (!voiceEnabled || reqId !== activeRequestId) {
@@ -658,7 +682,8 @@
       if (!clean) return;
 
       unlockAudio();
-      clearLiveTimer();
+      clearTimers();
+      setAwaitingCommand(false);
       stopRecognitionQuietly();
       stopCurrentSpeech();
 
@@ -677,17 +702,11 @@
         formData.append("pc_token", pcToken);
         formData.append("voice_output", voiceEnabled ? "true" : "false");
 
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          body: formData,
-        });
+        const res = await fetch("/api/chat", { method: "POST", body: formData });
         const data = await res.json();
 
         if (reqId !== activeRequestId) return;
-
-        if (!res.ok || data.error) {
-          throw new Error(data.error || "Request failed.");
-        }
+        if (!res.ok || data.error) throw new Error(data.error || "Request failed.");
 
         const reply = data.reply || "Done, sir.";
         const badges = [];
@@ -699,9 +718,7 @@
 
         conversationHistory.push({ role: "user", text: clean });
         conversationHistory.push({ role: "model", text: reply });
-        if (conversationHistory.length > 20) {
-          conversationHistory = conversationHistory.slice(-20);
-        }
+        if (conversationHistory.length > 20) conversationHistory = conversationHistory.slice(-20);
 
         playReplyAudio(reply, data.audio_base64 || null, reqId);
       } catch (err) {
@@ -709,11 +726,48 @@
         pendingNode.remove();
         appendMessage("model", "Error: " + (err.message || "Could not reach Jarvis."));
         isBusy = false;
-        setState("idle", "Jarvis Online", "Tap orb to try again");
-        scheduleResumeLive();
+        setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
+        scheduleAutoListen(700);
       }
     }
 
+    // Wake-word parser
+    const WAKE_REGEX = /\b(?:hey\s+|ok\s+|yo\s+)?jarvis\b[,.:!?\s]*(.*)/i;
+
+    function handleTranscript(transcript) {
+      if (!transcript) {
+        scheduleAutoListen(450);
+        return;
+      }
+
+      // If user typed or clicked Mic directly, or Live Mode is on, or Jarvis just greeted
+      if (awaitingCommand || (liveMode && !wakeMode)) {
+        sendPrompt(transcript);
+        return;
+      }
+
+      if (wakeMode) {
+        const match = transcript.match(WAKE_REGEX);
+        if (!match) {
+          // Background speech without "Jarvis" -> stay quiet and keep listening
+          setState("idle", 'Waiting for "Jarvis"', 'Say "Jarvis" to activate');
+          scheduleAutoListen(350);
+          return;
+        }
+        const remainder = (match[1] || "").trim();
+        if (remainder.length >= 2) {
+          sendPrompt(remainder);
+        } else {
+          triggerWakeGreeting();
+        }
+        return;
+      }
+
+      // Single manual mic tap
+      sendPrompt(transcript);
+    }
+
+    // Safari / iPad safe SpeechRecognition (uses rec.stop(), never rec.abort())
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
 
@@ -726,95 +780,117 @@
 
       recognition.onstart = () => {
         isListening = true;
-        setState("listening", "Listening...", "Speak your question");
+        if (wakeMode && !awaitingCommand && !liveMode) {
+          setState("idle", 'Waiting for "Jarvis"', 'Say "Jarvis" to activate');
+        } else {
+          setState("listening", "Listening...", awaitingCommand ? "Speak your command" : "Speak your question");
+        }
       };
 
       recognition.onresult = (event) => {
         const transcript =
-          event.results &&
-          event.results[0] &&
-          event.results[0][0] &&
-          event.results[0][0].transcript
+          event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript
             ? event.results[0][0].transcript.trim()
             : "";
         isListening = false;
-        try {
-          recognition.stop();
-        } catch (_) {}
-        if (transcript) {
-          sendPrompt(transcript);
-        } else {
-          setState("idle", "Jarvis Online", "Tap orb to speak");
-          scheduleResumeLive();
-        }
+        try { recognition.stop(); } catch (_) {}
+        handleTranscript(transcript);
       };
 
       recognition.onerror = () => {
         isListening = false;
         if (!isBusy) {
-          setState("idle", "Jarvis Online", "Tap orb to speak");
-          if (liveMode) scheduleResumeLive();
+          setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
+          scheduleAutoListen(650);
         }
       };
 
       recognition.onend = () => {
         isListening = false;
-        if (!isBusy && mode === "listening") {
-          setState("idle", "Jarvis Online", "Tap orb to speak");
-          if (liveMode) scheduleResumeLive();
+        if (!isBusy) {
+          if (wakeMode || liveMode || awaitingCommand) {
+            scheduleAutoListen(400);
+          } else {
+            setState("idle", "Jarvis Online", defaultHint());
+          }
         }
       };
     }
 
     function stopRecognitionQuietly() {
       if (recognition && isListening) {
-        try {
-          recognition.stop();
-        } catch (_) {}
+        try { recognition.stop(); } catch (_) {}
       }
       isListening = false;
     }
 
-    function startListening() {
+    function startListening(isAuto = false) {
       unlockAudio();
       if (!recognition) {
-        appendMessage("model", "Voice input isn't supported in this browser. Type below instead.");
+        if (!isAuto) appendMessage("model", "Voice input isn't supported in this browser. Type below instead.");
         return;
       }
-      if (isListening) return;
-      clearLiveTimer();
-      stopCurrentSpeech();
-      activeRequestId++;
-      isBusy = false;
-      try {
-        recognition.start();
-      } catch (_) {}
+      if (isListening || isBusy) return;
+      if (!isAuto) {
+        clearTimers();
+        stopCurrentSpeech();
+        activeRequestId++;
+        isBusy = false;
+        // Manual tap behaves as direct command capture
+        setAwaitingCommand(true);
+      }
+      try { recognition.start(); } catch (_) {}
     }
 
     chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const val = promptInput.value;
       promptInput.value = "";
-      sendPrompt(val);
+      if (!val.trim()) return;
+      const onlyWake = WAKE_REGEX.exec(val.trim());
+      if (onlyWake && !onlyWake[1].trim()) {
+        appendMessage("user", val.trim());
+        triggerWakeGreeting();
+      } else {
+        sendPrompt(val);
+      }
     });
 
     micBtn.addEventListener("click", () => {
       unlockAudio();
-      if (isListening) {
+      if (isListening && awaitingCommand) {
+        setAwaitingCommand(false);
         stopRecognitionQuietly();
-        setState("idle", "Jarvis Online", "Tap orb to speak");
+        setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
       } else {
-        startListening();
+        startListening(false);
       }
     });
 
     canvas.addEventListener("click", () => {
       unlockAudio();
-      if (isListening) {
+      if (isListening && awaitingCommand) {
+        setAwaitingCommand(false);
         stopRecognitionQuietly();
-        setState("idle", "Jarvis Online", "Tap orb to speak");
+        setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
       } else {
-        startListening();
+        startListening(false);
+      }
+    });
+
+    wakeToggle.addEventListener("click", () => {
+      unlockAudio();
+      wakeMode = !wakeMode;
+      wakeToggle.textContent = wakeMode ? "Wake On" : "Wake Off";
+      wakeToggle.classList.toggle("wake-active", wakeMode);
+      if (wakeMode) {
+        appendMessage("model", 'Wake word active, sir. Just say "Jarvis" anytime.');
+        if (!isBusy && !isListening) startListening(true);
+      } else {
+        setAwaitingCommand(false);
+        clearTimers();
+        if (!liveMode) stopRecognitionQuietly();
+        if (!isBusy) setState("idle", "Jarvis Online", defaultHint());
       }
     });
 
@@ -824,11 +900,11 @@
       liveToggle.textContent = liveMode ? "Live On" : "Live Off";
       liveToggle.classList.toggle("live-active", liveMode);
       if (liveMode) {
-        if (!isBusy && !isListening) startListening();
+        if (!isBusy && !isListening) startListening(true);
       } else {
-        clearLiveTimer();
-        stopRecognitionQuietly();
-        if (!isBusy) setState("idle", "Jarvis Online", "Tap orb to speak");
+        clearTimers();
+        if (!wakeMode) stopRecognitionQuietly();
+        if (!isBusy) setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
       }
     });
 
@@ -843,12 +919,14 @@
     clearBtn.addEventListener("click", () => {
       stopCurrentSpeech();
       stopRecognitionQuietly();
+      setAwaitingCommand(false);
       activeRequestId++;
       isBusy = false;
       conversationHistory = [];
       chatLog.innerHTML = "";
       appendMessage("model", "Memory cleared, sir. Ready for a fresh start.");
-      setState("idle", "Jarvis Online", "Tap orb to speak");
+      setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
+      if (wakeMode || liveMode) scheduleAutoListen(500);
     });
 
     // 60 FPS 3D Projected Holographic 360° Orb
