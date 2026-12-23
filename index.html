@@ -8,7 +8,7 @@
   <style>
     :root {
       --bg: #000000;
-      --panel: rgba(12, 12, 22, 0.86);
+      --panel: rgba(12, 12, 22, 0.88);
       --border: rgba(168, 85, 247, 0.28);
       --text: #f1f5f9;
       --muted: #94a3b8;
@@ -225,6 +225,78 @@
       background: rgba(34, 211, 238, 0.22);
       box-shadow: 0 0 18px rgba(34, 211, 238, 0.45);
     }
+
+    /* Built-in PC Control Modal (never blocked by browsers) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 390px;
+      background: #0d0d18;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 0 40px rgba(56, 189, 248, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.04em;
+    }
+    .modal-sub {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .modal-input {
+      width: 100%;
+      background: #05050a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .modal-input:focus { border-color: var(--blue); }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    .modal-btn {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+    .modal-btn.primary {
+      background: linear-gradient(135deg, #0ea5e9, #9333ea);
+      border: none;
+      font-weight: 600;
+    }
+    .modal-btn.danger {
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fca5a5;
+    }
+
     @media (max-width: 560px) {
       .orb-stage, #orbCanvas { width: 220px; height: 220px; }
       header { justify-content: center; }
@@ -269,6 +341,20 @@
     <button class="action-btn" id="sendBtn" type="submit">Send</button>
   </form>
 
+  <!-- In-page PC Control Token Modal -->
+  <div class="modal-backdrop" id="pcModal" role="dialog" aria-modal="true" aria-labelledby="pcModalTitle">
+    <div class="modal-card">
+      <div class="modal-title" id="pcModalTitle">PC App Control</div>
+      <div class="modal-sub" id="pcModalSub">Enter your PC_SECRET_TOKEN from Render to enable controlling your Windows apps.</div>
+      <input class="modal-input" id="pcTokenInput" type="password" placeholder="Enter PC_SECRET_TOKEN..." autocomplete="off" />
+      <div class="modal-actions">
+        <button class="modal-btn danger" id="pcDisableBtn" type="button" style="display:none;">Turn Off</button>
+        <button class="modal-btn" id="pcCancelBtn" type="button">Cancel</button>
+        <button class="modal-btn primary" id="pcSaveBtn" type="button">Enable PC Control</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const statusDot = document.getElementById("statusDot");
     const statusText = document.getElementById("statusText");
@@ -282,6 +368,12 @@
     const voiceToggle = document.getElementById("voiceToggle");
     const clearBtn = document.getElementById("clearBtn");
     const clockDisplay = document.getElementById("clockDisplay");
+    const pcModal = document.getElementById("pcModal");
+    const pcModalSub = document.getElementById("pcModalSub");
+    const pcTokenInput = document.getElementById("pcTokenInput");
+    const pcSaveBtn = document.getElementById("pcSaveBtn");
+    const pcCancelBtn = document.getElementById("pcCancelBtn");
+    const pcDisableBtn = document.getElementById("pcDisableBtn");
     const canvas = document.getElementById("orbCanvas");
     const ctx = canvas.getContext("2d");
 
@@ -296,7 +388,11 @@
     updateClock();
     setInterval(updateClock, 15000);
 
-    let pcToken = localStorage.getItem("jarvis_pc_token") || "";
+    let pcToken = "";
+    try {
+      pcToken = localStorage.getItem("jarvis_pc_token") || "";
+    } catch (_) {}
+
     function updatePcButton() {
       const active = Boolean(pcToken.trim());
       pcToggle.textContent = active ? "PC On" : "PC Off";
@@ -304,21 +400,59 @@
     }
     updatePcButton();
 
-    pcToggle.addEventListener("click", () => {
-      if (pcToken.trim()) {
-        const clear = confirm("PC Control is ON. Press OK to turn it OFF and clear your token, or Cancel to keep it ON.");
-        if (clear) {
-          pcToken = "";
-          localStorage.removeItem("jarvis_pc_token");
-          updatePcButton();
-        }
-      } else {
-        const entered = prompt("Enter your PC_SECRET_TOKEN from Render:");
-        if (entered && entered.trim()) {
-          pcToken = entered.trim();
-          localStorage.setItem("jarvis_pc_token", pcToken);
-          updatePcButton();
-        }
+    function openPcModal() {
+      const active = Boolean(pcToken.trim());
+      pcTokenInput.value = pcToken;
+      pcDisableBtn.style.display = active ? "inline-block" : "none";
+      pcSaveBtn.textContent = active ? "Save Token" : "Enable PC Control";
+      pcModalSub.textContent = active
+        ? "PC Control is currently ON. Update your token or click Turn Off."
+        : "Enter your PC_SECRET_TOKEN from Render to enable controlling your Windows apps.";
+      pcModal.classList.add("open");
+      setTimeout(() => pcTokenInput.focus(), 50);
+    }
+
+    function closePcModal() {
+      pcModal.classList.remove("open");
+    }
+
+    pcToggle.addEventListener("click", openPcModal);
+    pcCancelBtn.addEventListener("click", closePcModal);
+    pcModal.addEventListener("click", (e) => {
+      if (e.target === pcModal) closePcModal();
+    });
+
+    pcSaveBtn.addEventListener("click", () => {
+      const val = pcTokenInput.value.trim();
+      if (!val) {
+        pcTokenInput.focus();
+        return;
+      }
+      pcToken = val;
+      try {
+        localStorage.setItem("jarvis_pc_token", pcToken);
+      } catch (_) {}
+      updatePcButton();
+      closePcModal();
+      appendMessage("model", "PC Control is enabled, sir. Ready to launch your apps.");
+    });
+
+    pcDisableBtn.addEventListener("click", () => {
+      pcToken = "";
+      try {
+        localStorage.removeItem("jarvis_pc_token");
+      } catch (_) {}
+      updatePcButton();
+      closePcModal();
+      appendMessage("model", "PC Control turned off.");
+    });
+
+    pcTokenInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        pcSaveBtn.click();
+      } else if (e.key === "Escape") {
+        closePcModal();
       }
     });
 
@@ -558,7 +692,7 @@
         const reply = data.reply || "Done, sir.";
         const badges = [];
         if (data.used_search) badges.push("Web");
-        if (data.pc_action) badges.push(`PC → ${data.pc_action.kind} ${data.pc_action.target}`);
+        if (data.pc_action) badges.push("PC → " + data.pc_action.kind + " " + data.pc_action.target);
 
         pendingNode.remove();
         appendMessage("model", reply, badges.join(" · "));
@@ -867,4 +1001,15 @@
         const py = CY + p.y * R * scale;
         const size = (4 + depth * 11) * n.s;
         ctx.globalAlpha = 0.18 + depth * 0.78;
-        ctx.drawImage(paletteSprites[n.c], px - size, py - size, size * 2,
+        ctx.drawImage(paletteSprites[n.c], px - size, py - size, size * 2, size * 2);
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+      requestAnimationFrame(drawFrame);
+    }
+
+    requestAnimationFrame(drawFrame);
+  </script>
+</body>
+</html>
