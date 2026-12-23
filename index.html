@@ -34,7 +34,7 @@
     }
     header {
       width: 100%;
-      max-width: 920px;
+      max-width: 960px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -94,6 +94,11 @@
       border-color: var(--blue);
       background: rgba(56, 189, 248, 0.2);
       box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+    }
+    .icon-btn.pc-active {
+      border-color: #22c55e;
+      background: rgba(34, 197, 94, 0.18);
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.32);
     }
     .orb-stage {
       position: relative;
@@ -239,6 +244,7 @@
       <span id="statusText">Jarvis Online</span>
     </div>
     <div class="controls-top">
+      <button class="icon-btn" id="pcToggle" type="button">PC Off</button>
       <button class="icon-btn" id="liveToggle" type="button">Live Off</button>
       <button class="icon-btn live-active" id="voiceToggle" type="button">British Voice On</button>
       <button class="icon-btn" id="clearBtn" type="button" title="Reset conversation memory">Clear</button>
@@ -253,7 +259,7 @@
   <div class="chat-log" id="chatLog">
     <div class="msg model">
       <div class="msg-meta"><span>Jarvis</span></div>
-      <div>At your service, sir. Ask anything by voice or text—I remember our conversation.</div>
+      <div>At your service, sir. Tap "PC Off" and enter your secret token to unlock PC app control.</div>
     </div>
   </div>
 
@@ -271,6 +277,7 @@
     const promptInput = document.getElementById("promptInput");
     const chatForm = document.getElementById("chatForm");
     const micBtn = document.getElementById("micBtn");
+    const pcToggle = document.getElementById("pcToggle");
     const liveToggle = document.getElementById("liveToggle");
     const voiceToggle = document.getElementById("voiceToggle");
     const clearBtn = document.getElementById("clearBtn");
@@ -278,7 +285,6 @@
     const canvas = document.getElementById("orbCanvas");
     const ctx = canvas.getContext("2d");
 
-    // Live clock
     function updateClock() {
       const now = new Date();
       clockDisplay.textContent = now.toLocaleString(undefined, {
@@ -290,9 +296,34 @@
     updateClock();
     setInterval(updateClock, 15000);
 
-    // State & conversation memory
+    let pcToken = localStorage.getItem("jarvis_pc_token") || "";
+    function updatePcButton() {
+      const active = Boolean(pcToken.trim());
+      pcToggle.textContent = active ? "PC On" : "PC Off";
+      pcToggle.classList.toggle("pc-active", active);
+    }
+    updatePcButton();
+
+    pcToggle.addEventListener("click", () => {
+      if (pcToken.trim()) {
+        const clear = confirm("PC Control is ON. Press OK to turn it OFF and clear your token, or Cancel to keep it ON.");
+        if (clear) {
+          pcToken = "";
+          localStorage.removeItem("jarvis_pc_token");
+          updatePcButton();
+        }
+      } else {
+        const entered = prompt("Enter your PC_SECRET_TOKEN from Render:");
+        if (entered && entered.trim()) {
+          pcToken = entered.trim();
+          localStorage.setItem("jarvis_pc_token", pcToken);
+          updatePcButton();
+        }
+      }
+    });
+
     let conversationHistory = [];
-    let mode = "idle"; // idle | listening | thinking | speaking
+    let mode = "idle";
     let voiceEnabled = true;
     let liveMode = false;
     let isListening = false;
@@ -300,7 +331,6 @@
     let activeRequestId = 0;
     let liveResumeTimer = null;
 
-    // Persistent audio element unlocked for iPad / iOS Safari
     const audioPlayer = new Audio();
     audioPlayer.preload = "auto";
     let audioUnlocked = false;
@@ -510,6 +540,7 @@
         formData.append("prompt", clean);
         formData.append("history", JSON.stringify(conversationHistory.slice(-16)));
         formData.append("local_time", new Date().toString());
+        formData.append("pc_token", pcToken);
         formData.append("voice_output", voiceEnabled ? "true" : "false");
 
         const res = await fetch("/api/chat", {
@@ -524,9 +555,13 @@
           throw new Error(data.error || "Request failed.");
         }
 
-        const reply = data.reply || "I did not catch that, sir.";
+        const reply = data.reply || "Done, sir.";
+        const badges = [];
+        if (data.used_search) badges.push("Web");
+        if (data.pc_action) badges.push(`PC → ${data.pc_action.kind} ${data.pc_action.target}`);
+
         pendingNode.remove();
-        appendMessage("model", reply, data.used_search ? "Web" : "");
+        appendMessage("model", reply, badges.join(" · "));
 
         conversationHistory.push({ role: "user", text: clean });
         conversationHistory.push({ role: "model", text: reply });
@@ -832,15 +867,4 @@
         const py = CY + p.y * R * scale;
         const size = (4 + depth * 11) * n.s;
         ctx.globalAlpha = 0.18 + depth * 0.78;
-        ctx.drawImage(paletteSprites[n.c], px - size, py - size, size * 2, size * 2);
-      }
-
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
-      requestAnimationFrame(drawFrame);
-    }
-
-    requestAnimationFrame(drawFrame);
-  </script>
-</body>
-</html>
+        ctx.drawImage(paletteSprites[n.c], px - size, py - size, size * 2,
