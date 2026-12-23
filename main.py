@@ -1,12 +1,15 @@
 import asyncio
 import base64
+import collections
+import hmac
 import json
 import os
 import re
+import time
 from typing import Optional
 
 import edge_tts
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, Header, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from google import genai
 from google.genai import types
@@ -23,6 +26,51 @@ MODEL_CANDIDATES = [
     "gemini-3.8-flash",
 ]
 
+ALLOWED_OPEN_APPS = {
+    "discord",
+    "unturned",
+    "steam",
+    "roblox",
+    "tlauncher",
+    "claude",
+    "chrome",
+    "ayham_edge",
+    "edge",
+    "whatsapp",
+    "recycle_bin",
+    "explorer",
+    "store",
+    "notepad",
+    "calculator",
+    "settings",
+    "task_manager",
+}
+
+ALLOWED_CLOSE_APPS = {
+    "discord",
+    "unturned",
+    "steam",
+    "roblox",
+    "tlauncher",
+    "claude",
+    "chrome",
+    "edge",
+    "whatsapp",
+    "notepad",
+    "calculator",
+}
+
+ALLOWED_SYSTEM_ACTIONS = {
+    "volume_up",
+    "volume_down",
+    "mute",
+    "play_pause",
+    "lock_pc",
+}
+
+PENDING_COMMANDS = collections.deque(maxlen=20)
+COMMAND_TTL_SECONDS = 60
+
 BASE_SYSTEM_PROMPT = (
     "You are Jarvis, an advanced personal AI assistant inspired by the calm, "
     "sharp, polite British butler-engineer vibe. You assist the user every day "
@@ -33,8 +81,23 @@ BASE_SYSTEM_PROMPT = (
     "clean when spoken aloud. Never mention science fairs, exhibitions, or booths."
 )
 
+PC_CONTROL_PROMPT = (
+    "\n\nPC CONTROL IS ENABLED AND AUTHORIZED. When the user asks to open, launch, "
+    "close, or control their Windows PC apps/system, confirm briefly in your reply "
+    "and append EXACTLY ONE tag at the very end in one of these formats:\n"
+    "- Open app: [[ACTION:open:<app>]] where <app> is one of: "
+    + ", ".join(sorted(ALLOWED_OPEN_APPS))
+    + "\n- Close app: [[ACTION:close:<app>]] where <app> is one of: "
+    + ", ".join(sorted(ALLOWED_CLOSE_APPS))
+    + "\n- System control: [[ACTION:system:<cmd>]] where <cmd> is one of: "
+    + ", ".join(sorted(ALLOWED_SYSTEM_ACTIONS))
+    + "\nOnly include an [[ACTION:...]] tag when the user explicitly asks to "
+    "perform that PC action."
+)
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_FILE = os.path.join(BASE_DIR, "index.html")
+ACTION_REGEX = re.compile(r"\[\[ACTION:(open\vert{}close\vert{}system):([a-z0-9_]+)\]\]", re.IGNORECASE)
 
 
 def get_client() -> genai.Client:
@@ -44,8 +107,34 @@ def get_client() -> genai.Client:
     return genai.Client(api_key=api_key)
 
 
+def token_matches(provided: str) -> bool:
+    expected = os.getenv("PC_SECRET_TOKEN", "").strip()
+    if not expected or not provided:
+        return False
+    return hmac.compare_digest(provided.strip(), expected)
+
+
+def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
+    match = ACTION_REGEX.search(reply)
+    if not match:
+        return reply, None
+
+    kind = match.group(1).lower()
+    target = match.group(2).lower()
+    cleaned_reply = ACTION_REGEX.sub("", reply).strip()
+
+    valid = (
+        (kind == "open" and target in ALLOWED_OPEN_APPS)
+        or (kind == "close" and target in ALLOWED_CLOSE_APPS)
+        or (kind == "system" and target in ALLOWED_SYSTEM_ACTIONS)
+    )
+    if not valid:
+        return cleaned_reply, None
+
+    return cleaned_reply, {"kind": kind, "target": target, "ts": time.time()}
+
+
 def clean_for_speech(text: str) -> str:
-    # Replace fenced code blocks with a short spoken hint so TTS stays crisp
     text = re.sub(r"```[\s\S]*?```", " I've written the code on your screen. ", text)
     text = re.sub(r"[*_`#~>]+", "", text)
     text = re.sub(r"\[(.*?)\]\(.*?\)", r"\1", text)
@@ -119,7 +208,6 @@ def generate_with_fallback(
 
     last_error = None
     for model_name in models:
-        # Try with live Google Search grounding first, then without if unsupported
         for use_search in (True, False):
             for attempt in range(2):
                 try:
@@ -164,11 +252,25 @@ async def serve_index():
     return FileResponse(INDEX_FILE)
 
 
+@app.get("/api/pc/next")
+async def get_next_pc_command(x_pc_token: str = Header("")):
+    if not token_matches(x_pc_token):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+    now = time.time()
+    while PENDING_COMMANDS:
+        cmd = PENDING_COMMANDS.popleft()
+        if now - cmd.get("ts", 0) <= COMMAND_TTL_SECONDS:
+            return JSONResponse({"command": cmd})
+    return JSONResponse({"command": None})
+
+
 @app.post("/api/chat")
 async def chat(
     prompt: str = Form(""),
     history: str = Form("[]"),
     local_time: str = Form(""),
+    pc_token: str = Form(""),
     model: str = Form(""),
     voice_output: str = Form("true"),
     audio: Optional[UploadFile] = File(None),
@@ -190,14 +292,27 @@ async def chat(
                 status_code=400,
             )
 
+        pc_authorized = token_matches(pc_token)
         contents = build_contents(history, user_text, audio_part)
         system_instruction = BASE_SYSTEM_PROMPT
         if local_time.strip():
             system_instruction += f" The user's current local date and time is: {local_time.strip()}."
+        if pc_authorized:
+            system_instruction += PC_CONTROL_PROMPT
 
-        reply, model_used, used_search = await asyncio.to_thread(
+        raw_reply, model_used, used_search = await asyncio.to_thread(
             generate_with_fallback, client, contents, system_instruction, model.strip()
         )
+
+        reply = raw_reply
+        queued_action = None
+        if pc_authorized:
+            reply, action = extract_and_validate_action(raw_reply)
+            if action:
+                PENDING_COMMANDS.append(action)
+                queued_action = {"kind": action["kind"], "target": action["target"]}
+        else:
+            reply = ACTION_REGEX.sub("", raw_reply).strip()
 
         audio_b64 = None
         if voice_output.lower() in ("true", "1", "yes", "on"):
@@ -214,6 +329,7 @@ async def chat(
                 "audio_base64": audio_b64,
                 "model_used": model_used,
                 "used_search": used_search,
+                "pc_action": queued_action,
                 "voice": MALE_VOICE,
             }
         )
