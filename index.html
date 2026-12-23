@@ -34,7 +34,7 @@
     }
     header {
       width: 100%;
-      max-width: 1000px;
+      max-width: 1060px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -83,9 +83,9 @@
       background: var(--panel);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 7px 12px;
+      padding: 7px 11px;
       border-radius: 10px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
     }
@@ -104,6 +104,11 @@
       border-color: #22c55e;
       background: rgba(34, 197, 94, 0.18);
       box-shadow: 0 0 14px rgba(34, 197, 94, 0.32);
+    }
+    .icon-btn.loc-active {
+      border-color: var(--magenta);
+      background: rgba(232, 121, 249, 0.18);
+      box-shadow: 0 0 14px rgba(232, 121, 249, 0.32);
     }
     .orb-stage {
       position: relative;
@@ -232,7 +237,6 @@
       background: rgba(34, 211, 238, 0.22);
       box-shadow: 0 0 18px rgba(34, 211, 238, 0.45);
     }
-
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -256,17 +260,8 @@
       flex-direction: column;
       gap: 12px;
     }
-    .modal-title {
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--text);
-      letter-spacing: 0.04em;
-    }
-    .modal-sub {
-      font-size: 0.84rem;
-      color: var(--muted);
-      line-height: 1.45;
-    }
+    .modal-title { font-size: 1rem; font-weight: 700; color: var(--text); }
+    .modal-sub { font-size: 0.84rem; color: var(--muted); line-height: 1.45; }
     .modal-input {
       width: 100%;
       background: #05050a;
@@ -278,12 +273,7 @@
       outline: none;
     }
     .modal-input:focus { border-color: var(--blue); }
-    .modal-actions {
-      display: flex;
-      gap: 8px;
-      justify-content: flex-end;
-      flex-wrap: wrap;
-    }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
     .modal-btn {
       padding: 9px 14px;
       border-radius: 10px;
@@ -298,11 +288,7 @@
       border: none;
       font-weight: 600;
     }
-    .modal-btn.danger {
-      border-color: rgba(239, 68, 68, 0.55);
-      color: #fca5a5;
-    }
-
+    .modal-btn.danger { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
     @media (max-width: 560px) {
       .orb-stage, #orbCanvas { width: 220px; height: 220px; }
       header { justify-content: center; }
@@ -322,6 +308,7 @@
       <span id="statusText">Jarvis Online</span>
     </div>
     <div class="controls-top">
+      <button class="icon-btn" id="locToggle" type="button">Loc Off</button>
       <button class="icon-btn" id="pcToggle" type="button">PC Off</button>
       <button class="icon-btn" id="wakeToggle" type="button">Wake Off</button>
       <button class="icon-btn" id="liveToggle" type="button">Live Off</button>
@@ -338,7 +325,7 @@
   <div class="chat-log" id="chatLog">
     <div class="msg model">
       <div class="msg-meta"><span>Jarvis</span></div>
-      <div>At your service, sir. Tap "Wake Off" to turn on hands-free "Jarvis" wake-word mode.</div>
+      <div>At your service, sir. Enable "Loc Off" for live location and real-time weather data.</div>
     </div>
   </div>
 
@@ -369,6 +356,7 @@
     const promptInput = document.getElementById("promptInput");
     const chatForm = document.getElementById("chatForm");
     const micBtn = document.getElementById("micBtn");
+    const locToggle = document.getElementById("locToggle");
     const pcToggle = document.getElementById("pcToggle");
     const wakeToggle = document.getElementById("wakeToggle");
     const liveToggle = document.getElementById("liveToggle");
@@ -384,7 +372,6 @@
     const canvas = document.getElementById("orbCanvas");
     const ctx = canvas.getContext("2d");
 
-    // Movie-style Jarvis wake responses
     const WAKE_LINES = [
       "At your service, sir.",
       "At your command, sir.",
@@ -396,7 +383,6 @@
       "Yes, sir? Ready when you are.",
     ];
     let lastWakeIndex = -1;
-
     function pickWakeLine() {
       let idx = Math.floor(Math.random() * WAKE_LINES.length);
       if (idx === lastWakeIndex) idx = (idx + 1) % WAKE_LINES.length;
@@ -414,6 +400,68 @@
     }
     updateClock();
     setInterval(updateClock, 15000);
+
+    // Real-time location state
+    let locEnabled = false;
+    let userLat = "";
+    let userLon = "";
+    try {
+      locEnabled = localStorage.getItem("jarvis_loc_enabled") === "1";
+    } catch (_) {}
+
+    function updateLocButton() {
+      locToggle.textContent = locEnabled ? "Loc On" : "Loc Off";
+      locToggle.classList.toggle("loc-active", locEnabled);
+    }
+
+    function refreshLocation(silent = false) {
+      if (!navigator.geolocation) {
+        if (!silent) appendMessage("model", "Location isn't supported in this browser.");
+        locEnabled = false;
+        updateLocButton();
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          userLat = String(pos.coords.latitude);
+          userLon = String(pos.coords.longitude);
+          locEnabled = true;
+          try { localStorage.setItem("jarvis_loc_enabled", "1"); } catch (_) {}
+          updateLocButton();
+          if (!silent) {
+            appendMessage("model", "Live location and weather telemetry linked, sir.");
+          }
+        },
+        () => {
+          locEnabled = false;
+          userLat = "";
+          userLon = "";
+          try { localStorage.removeItem("jarvis_loc_enabled"); } catch (_) {}
+          updateLocButton();
+          if (!silent) {
+            appendMessage("model", "Location permission was denied. Allow location in your browser settings to enable live weather.");
+          }
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 }
+      );
+    }
+
+    updateLocButton();
+    if (locEnabled) refreshLocation(true);
+
+    locToggle.addEventListener("click", () => {
+      unlockAudio();
+      if (locEnabled) {
+        locEnabled = false;
+        userLat = "";
+        userLon = "";
+        try { localStorage.removeItem("jarvis_loc_enabled"); } catch (_) {}
+        updateLocButton();
+        appendMessage("model", "Live location disabled.");
+      } else {
+        refreshLocation(false);
+      }
+    });
 
     // PC Control Token Modal
     let pcToken = "";
@@ -437,7 +485,6 @@
       pcModal.classList.add("open");
       setTimeout(() => pcTokenInput.focus(), 50);
     }
-
     function closePcModal() { pcModal.classList.remove("open"); }
 
     pcToggle.addEventListener("click", openPcModal);
@@ -469,7 +516,7 @@
 
     // App State
     let conversationHistory = [];
-    let mode = "idle"; // idle | listening | thinking | speaking
+    let mode = "idle";
     let voiceEnabled = true;
     let wakeMode = false;
     let liveMode = false;
@@ -480,7 +527,6 @@
     let activeRequestId = 0;
     let resumeTimer = null;
 
-    // Persistent audio player unlocked for iPad / iOS Safari
     const audioPlayer = new Audio();
     audioPlayer.preload = "auto";
     let audioUnlocked = false;
@@ -652,16 +698,10 @@
       const finishAll = () => {
         if (reqId !== activeRequestId) return;
         isBusy = false;
-        const idleLabel = wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online";
-        setState("idle", idleLabel, defaultHint());
+        setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
         scheduleAutoListen(500);
       };
-
-      if (!voiceEnabled || reqId !== activeRequestId) {
-        finishAll();
-        return;
-      }
-
+      if (!voiceEnabled || reqId !== activeRequestId) { finishAll(); return; }
       setState("speaking", "Speaking...", "Tap orb to interrupt");
 
       if (audioBase64) {
@@ -699,6 +739,10 @@
         formData.append("prompt", clean);
         formData.append("history", JSON.stringify(conversationHistory.slice(-16)));
         formData.append("local_time", new Date().toString());
+        if (locEnabled && userLat && userLon) {
+          formData.append("lat", userLat);
+          formData.append("lon", userLon);
+        }
         formData.append("pc_token", pcToken);
         formData.append("voice_output", voiceEnabled ? "true" : "false");
 
@@ -710,6 +754,7 @@
 
         const reply = data.reply || "Done, sir.";
         const badges = [];
+        if (data.weather_badge) badges.push(data.weather_badge);
         if (data.used_search) badges.push("Web");
         if (data.pc_action) badges.push("PC → " + data.pc_action.kind + " " + data.pc_action.target);
 
@@ -731,43 +776,26 @@
       }
     }
 
-    // Wake-word parser
     const WAKE_REGEX = /\b(?:hey\s+|ok\s+|yo\s+)?jarvis\b[,.:!?\s]*(.*)/i;
 
     function handleTranscript(transcript) {
-      if (!transcript) {
-        scheduleAutoListen(450);
-        return;
-      }
-
-      // If user typed or clicked Mic directly, or Live Mode is on, or Jarvis just greeted
-      if (awaitingCommand || (liveMode && !wakeMode)) {
-        sendPrompt(transcript);
-        return;
-      }
-
+      if (!transcript) { scheduleAutoListen(450); return; }
+      if (awaitingCommand || (liveMode && !wakeMode)) { sendPrompt(transcript); return; }
       if (wakeMode) {
         const match = transcript.match(WAKE_REGEX);
         if (!match) {
-          // Background speech without "Jarvis" -> stay quiet and keep listening
           setState("idle", 'Waiting for "Jarvis"', 'Say "Jarvis" to activate');
           scheduleAutoListen(350);
           return;
         }
         const remainder = (match[1] || "").trim();
-        if (remainder.length >= 2) {
-          sendPrompt(remainder);
-        } else {
-          triggerWakeGreeting();
-        }
+        if (remainder.length >= 2) sendPrompt(remainder);
+        else triggerWakeGreeting();
         return;
       }
-
-      // Single manual mic tap
       sendPrompt(transcript);
     }
 
-    // Safari / iPad safe SpeechRecognition (uses rec.stop(), never rec.abort())
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
 
@@ -808,11 +836,8 @@
       recognition.onend = () => {
         isListening = false;
         if (!isBusy) {
-          if (wakeMode || liveMode || awaitingCommand) {
-            scheduleAutoListen(400);
-          } else {
-            setState("idle", "Jarvis Online", defaultHint());
-          }
+          if (wakeMode || liveMode || awaitingCommand) scheduleAutoListen(400);
+          else setState("idle", "Jarvis Online", defaultHint());
         }
       };
     }
@@ -836,7 +861,6 @@
         stopCurrentSpeech();
         activeRequestId++;
         isBusy = false;
-        // Manual tap behaves as direct command capture
         setAwaitingCommand(true);
       }
       try { recognition.start(); } catch (_) {}
