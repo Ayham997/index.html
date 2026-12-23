@@ -6,6 +6,7 @@ import json
 import os
 import re
 import time
+import urllib.request
 from typing import Optional
 
 import edge_tts
@@ -70,14 +71,42 @@ ALLOWED_SYSTEM_ACTIONS = {
 PENDING_COMMANDS = collections.deque(maxlen=20)
 COMMAND_TTL_SECONDS = 60
 
+# Cache live weather/location for 2 minutes per rounded coordinate
+WEATHER_CACHE: dict[tuple[float, float], tuple[float, str, str]] = {}
+WEATHER_CACHE_TTL = 120
+
+WMO_CODES = {
+    0: "Clear sky",
+    1: "Mainly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Foggy",
+    48: "Depositing rime fog",
+    51: "Light drizzle",
+    53: "Moderate drizzle",
+    55: "Dense drizzle",
+    61: "Slight rain",
+    63: "Moderate rain",
+    65: "Heavy rain",
+    71: "Slight snow",
+    73: "Moderate snow",
+    75: "Heavy snow",
+    80: "Slight rain showers",
+    81: "Moderate rain showers",
+    82: "Violent rain showers",
+    95: "Thunderstorm",
+    96: "Thunderstorm with slight hail",
+    99: "Thunderstorm with heavy hail",
+}
+
 BASE_SYSTEM_PROMPT = (
     "You are Jarvis, an advanced personal AI assistant inspired by the calm, "
     "sharp, polite British butler-engineer vibe. You assist the user every day "
-    "with coding, research, problem-solving, planning, studying, and general "
-    "questions. Be witty but concise and practical—give direct, intelligent "
-    "answers without fluff. Use 'sir' occasionally when natural, never every "
-    "sentence. Avoid excessive markdown symbols or emojis so replies sound "
-    "clean when spoken aloud. Never mention science fairs, exhibitions, or booths."
+    "with coding, research, problem-solving, planning, studying, live weather, "
+    "and general questions. Be witty but concise and practical—give direct, "
+    "intelligent answers without fluff. Use 'sir' occasionally when natural, "
+    "never every sentence. Avoid excessive markdown symbols or emojis so replies "
+    "sound clean when spoken aloud. Never mention science fairs, exhibitions, or booths."
 )
 
 PC_CONTROL_PROMPT = (
@@ -97,7 +126,7 @@ PC_CONTROL_PROMPT = (
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_FILE = os.path.join(BASE_DIR, "index.html")
 ACTION_REGEX = re.compile(
-    r"\[\s*\[\s*ACTION\s*:\s*(open|close|system)\s*:\s*([a-z0-9_]+)\s*\]\s*\]",
+    r"\[\s*\[\s*ACTION\s*:\s*(open\vert{}close\vert{}system)\s*:\s*([a-z0-9_]+)\s*\]\s*\]",
     re.IGNORECASE,
 )
 
@@ -116,6 +145,83 @@ def token_matches(provided: str) -> bool:
     return hmac.compare_digest(provided.strip(), expected)
 
 
+def fetch_json(url: str, timeout: float = 4.0) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": "JarvisPersonalAI/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def get_live_env_context(lat: float, lon: float) -> tuple[str, str]:
+    key = (round(lat, 2), round(lon, 2))
+    now = time.time()
+    cached = WEATHER_CACHE.get(key)
+    if cached and (now - cached[0]) < WEATHER_CACHE_TTL:
+        return cached[1], cached[2]
+
+    location_label = f"{lat:.4f}, {lon:.4f}"
+    short_place = ""
+    try:
+        geo = fetch_json(
+            f"https://api.bigdatacloud.net/data/reverse-geocode-client"
+            f"?latitude={lat:.5f}&longitude={lon:.5f}&localityLanguage=en"
+        )
+        parts = [
+            geo.get("locality") or geo.get("city"),
+            geo.get("principalSubdivision"),
+            geo.get("countryName"),
+        ]
+        parts = [p for p in parts if p]
+        if parts:
+            location_label = ", ".join(dict.fromkeys(parts))
+            short_place = parts[0]
+    except Exception:
+        pass
+
+    weather_text = ""
+    badge = short_place or ""
+    try:
+        w = fetch_json(
+            f"https://api.open-meteo.com/v1/forecast"
+            f"?latitude={lat:.5f}&longitude={lon:.5f}"
+            f"&current=temperature_2m,relative_humidity_2m,apparent_temperature,"
+            f"precipitation,weather_code,cloud_cover,pressure_msl,"
+            f"wind_speed_10m,wind_direction_10m"
+            f"&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+            f"&timezone=auto&forecast_days=1"
+        )
+        cur = w.get("current", {})
+        daily = w.get("daily", {})
+        cond = WMO_CODES.get(cur.get("weather_code"), "Unknown conditions")
+        temp = cur.get("temperature_2m")
+        feels = cur.get("apparent_temperature")
+        hum = cur.get("relative_humidity_2m")
+        wind = cur.get("wind_speed_10m")
+        wind_dir = cur.get("wind_direction_10m")
+        press = cur.get("pressure_msl")
+        cloud = cur.get("cloud_cover")
+        precip = cur.get("precipitation")
+        t_max = (daily.get("temperature_2m_max") or [None])[0]
+        t_min = (daily.get("temperature_2m_min") or [None])[0]
+        rain_prob = (daily.get("precipitation_probability_max") or [None])[0]
+
+        weather_text = (
+            f"Real-time meteorological data at {location_label} "
+            f"(lat {lat:.4f}, lon {lon:.4f}): "
+            f"{cond}, {temp}°C (feels like {feels}°C), humidity {hum}%, "
+            f"wind {wind} km/h from {wind_dir}°, pressure {press} hPa, "
+            f"cloud cover {cloud}%, precipitation {precip} mm, "
+            f"today's high {t_max}°C / low {t_min}°C, "
+            f"max precipitation probability {rain_prob}%."
+        )
+        if temp is not None:
+            badge = f"{short_place + ' · ' if short_place else ''}{round(temp)}°C"
+    except Exception:
+        weather_text = f"User's current location: {location_label} (lat {lat:.4f}, lon {lon:.4f})."
+
+    WEATHER_CACHE[key] = (now, weather_text, badge)
+    return weather_text, badge
+
+
 def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
     match = ACTION_REGEX.search(reply)
     cleaned_reply = ACTION_REGEX.sub("", reply).strip()
@@ -124,7 +230,6 @@ def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
 
     kind = match.group(1).lower()
     target = match.group(2).lower()
-
     valid = (
         (kind == "open" and target in ALLOWED_OPEN_APPS)
         or (kind == "close" and target in ALLOWED_CLOSE_APPS)
@@ -132,7 +237,6 @@ def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
     )
     if not valid:
         return cleaned_reply, None
-
     return cleaned_reply, {"kind": kind, "target": target, "ts": time.time()}
 
 
@@ -258,7 +362,6 @@ async def serve_index():
 async def get_next_pc_command(x_pc_token: str = Header("")):
     if not token_matches(x_pc_token):
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
-
     now = time.time()
     while PENDING_COMMANDS:
         cmd = PENDING_COMMANDS.popleft()
@@ -272,6 +375,8 @@ async def chat(
     prompt: str = Form(""),
     history: str = Form("[]"),
     local_time: str = Form(""),
+    lat: str = Form(""),
+    lon: str = Form(""),
     pc_token: str = Form(""),
     model: str = Form(""),
     voice_output: str = Form("true"),
@@ -280,7 +385,6 @@ async def chat(
     try:
         client = get_client()
         audio_part = None
-
         if audio is not None:
             audio_bytes = await audio.read()
             if audio_bytes:
@@ -299,6 +403,20 @@ async def chat(
         system_instruction = BASE_SYSTEM_PROMPT
         if local_time.strip():
             system_instruction += f" The user's current local date and time is: {local_time.strip()}."
+
+        weather_badge = ""
+        if lat.strip() and lon.strip():
+            try:
+                lat_f = float(lat)
+                lon_f = float(lon)
+                env_text, weather_badge = await asyncio.to_thread(
+                    get_live_env_context, lat_f, lon_f
+                )
+                if env_text:
+                    system_instruction += " " + env_text
+            except Exception:
+                pass
+
         if pc_authorized:
             system_instruction += PC_CONTROL_PROMPT
 
@@ -332,6 +450,7 @@ async def chat(
                 "audio_base64": audio_b64,
                 "model_used": model_used,
                 "used_search": used_search,
+                "weather_badge": weather_badge,
                 "pc_action": queued_action,
                 "voice": MALE_VOICE,
             }
