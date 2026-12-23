@@ -4,570 +4,617 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jarvis — AI Voice &amp; Neural Orb</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='40%25' cy='35%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='35%25' stop-color='%2338bdf8'/%3E%3Cstop offset='75%25' stop-color='%23a855f7'/%3E%3Cstop offset='100%25' stop-color='%23000000'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='45%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='50%25' stop-color='%23a855f7'/%3E%3Cstop offset='100%25' stop-color='%23f97316'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='32' fill='%23000'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='url(%23g)' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='8' fill='url(%23g)'/%3E%3C/svg%3E" />
   <style>
-    :root { --bg:#000000; --panel:rgba(10,12,24,0.82); --border:rgba(168,85,247,0.3); --text:#f1f5f9; --muted:#94a3b8; --blue:#38bdf8; --purple:#a855f7; --orange:#fb923c; }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:"Inter",system-ui,sans-serif; background:radial-gradient(circle at 50% 42%,rgba(56,189,248,0.09) 0%,rgba(88,28,135,0.08) 32%,#000000 70%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:16px 20px; overflow-x:hidden; }
-    header { width:100%; max-width:860px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; z-index:2; }
-    .brand { letter-spacing:0.22em; font-weight:700; font-size:1.05rem; background:linear-gradient(90deg,var(--blue),var(--purple),var(--orange)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; text-transform:uppercase; }
-    .status-pill { display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border-radius:999px; background:var(--panel); border:1px solid var(--border); font-size:0.8rem; color:var(--muted); backdrop-filter:blur(12px); }
-    .status-dot { width:8px; height:8px; border-radius:50%; background:linear-gradient(135deg,var(--blue),var(--purple)); box-shadow:0 0 12px var(--purple); transition:transform 0.25s,box-shadow 0.25s; }
-    .controls-top { display:flex; gap:8px; flex-wrap:wrap; }
-    .icon-btn { background:var(--panel); border:1px solid var(--border); color:var(--text); padding:7px 12px; border-radius:10px; cursor:pointer; font-size:0.82rem; backdrop-filter:blur(12px); }
-    .icon-btn.live-active { border-color:var(--blue); background:rgba(56,189,248,0.2); box-shadow:0 0 16px rgba(56,189,248,0.35); }
-    .orb-stage { position:relative; width:320px; height:320px; display:flex; align-items:center; justify-content:center; margin:4px 0; }
-    #orbCanvas { width:320px; height:320px; cursor:pointer; }
-    .orb-hint { position:absolute; bottom:2px; font-size:0.74rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted); pointer-events:none; }
-    .hud { width:100%; max-width:860px; display:flex; flex-direction:column; gap:12px; z-index:2; }
-    .response-card { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:16px 20px; min-height:110px; max-height:240px; overflow-y:auto; backdrop-filter:blur(18px); line-height:1.65; font-size:0.95rem; }
-    .question-line { font-size:0.85rem; color:var(--blue); margin-bottom:8px; }
-    .answer-body { white-space:pre-wrap; }
-    .input-bar { display:flex; gap:10px; align-items:center; background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:8px 10px; backdrop-filter:blur(18px); }
-    .input-bar input { flex:1; background:transparent; border:none; outline:none; color:var(--text); font-size:0.95rem; padding:6px 8px; }
-    .mic-btn,.send-btn { border:none; border-radius:12px; padding:10px 16px; font-weight:600; cursor:pointer; }
-    .mic-btn { background:rgba(168,85,247,0.18); color:#d8b4fe; border:1px solid rgba(168,85,247,0.45); }
-    .mic-btn.recording { background:rgba(56,189,248,0.24); color:var(--blue); border-color:var(--blue); }
-    .send-btn { background:linear-gradient(135deg,#3b82f6,#a855f7); color:#fff; }
+    :root {
+      --bg: #000000;
+      --panel: rgba(12, 12, 22, 0.84);
+      --border: rgba(168, 85, 247, 0.28);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --purple: #a855f7;
+      --magenta: #e879f9;
+      --orange: #fb923c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: #000000;
+      color: var(--text);
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px 20px;
+      overflow-x: hidden;
+    }
+    header {
+      width: 100%;
+      max-width: 880px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      letter-spacing: 0.2em;
+      font-weight: 700;
+      font-size: 1.08rem;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, var(--blue), var(--purple), var(--orange));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--blue), var(--purple));
+      box-shadow: 0 0 10px var(--blue);
+    }
+    .status-dot.listening { background: #22d3ee; box-shadow: 0 0 12px #22d3ee; }
+    .status-dot.thinking { background: var(--orange); box-shadow: 0 0 12px var(--orange); }
+    .status-dot.speaking { background: var(--magenta); box-shadow: 0 0 14px var(--magenta); }
+    .controls-top { display: flex; gap: 8px; flex-wrap: wrap; }
+    .icon-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    .icon-btn:hover { border-color: var(--blue); }
+    .icon-btn.live-active {
+      border-color: var(--blue);
+      background: rgba(56, 189, 248, 0.2);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+    }
+    .orb-stage {
+      position: relative;
+      width: 320px;
+      height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 6px 0 4px;
+    }
+    #orbCanvas {
+      width: 320px;
+      height: 320px;
+      cursor: pointer;
+      border-radius: 50%;
+      touch-action: manipulation;
+    }
+    .orb-hint {
+      position: absolute;
+      bottom: -8px;
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .transcript-box {
+      width: 100%;
+      max-width: 780px;
+      min-height: 86px;
+      max-height: 220px;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+      margin: 14px 0 12px;
+      line-height: 1.55;
+      font-size: 0.96rem;
+    }
+    .transcript-user {
+      color: var(--blue);
+      font-size: 0.86rem;
+      margin-bottom: 6px;
+    }
+    .transcript-reply {
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+    .composer {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .composer input {
+      flex: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 16px;
+      color: var(--text);
+      font-size: 0.96rem;
+      outline: none;
+    }
+    .composer input:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+    .action-btn {
+      background: linear-gradient(135deg, #0ea5e9, #9333ea);
+      color: #ffffff;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    .action-btn.mic-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 13px 15px;
+    }
+    .action-btn.mic-btn.recording {
+      border-color: #22d3ee;
+      background: rgba(34, 211, 238, 0.22);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.45);
+    }
+    @media (max-width: 520px) {
+      .orb-stage, #orbCanvas { width: 270px; height: 270px; }
+      header { justify-content: center; }
+      .action-btn { padding: 12px 14px; }
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">Jarvis</div>
-    <div class="status-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">Idle · 3D Orbit</span></div>
+    <div class="status-pill">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">Jarvis Online</span>
+    </div>
     <div class="controls-top">
-      <button class="icon-btn" id="liveBtn">✨ Live Off</button>
-      <button class="icon-btn" id="muteBtn">🔊 Male Voice On</button>
+      <button class="icon-btn" id="liveToggle" type="button">Live Off</button>
+      <button class="icon-btn live-active" id="voiceToggle" type="button">British Voice On</button>
     </div>
   </header>
-  <main class="orb-stage">
-    <canvas id="orbCanvas" width="560" height="560"></canvas>
-    <div class="orb-hint" id="orbHint">Tap orb or Live for voice</div>
-  </main>
-  <section class="hud">
-    <div class="response-card">
-      <div class="question-line" id="questionLine">Jarvis Online</div>
-      <div class="answer-body" id="answerBody">Tap ✨ Live for hands-free conversation, or tap Speak / type your question below.</div>
-    </div>
-    <form class="input-bar" id="chatForm">
-      <button type="button" class="mic-btn" id="micBtn">🎙️ Speak</button>
-      <input type="text" id="promptInput" placeholder="Ask Jarvis anything..." autocomplete="off" />
-      <button type="submit" class="send-btn">Send</button>
-    </form>
-  </section>
+
+  <div class="orb-stage">
+    <canvas id="orbCanvas" width="560" height="560" aria-label="Jarvis 3D Holographic Orb"></canvas>
+    <div class="orb-hint" id="orbHint">Tap orb to speak</div>
+  </div>
+
+  <div class="transcript-box" id="transcriptBox">
+    <div class="transcript-user" id="userLine"></div>
+    <div class="transcript-reply" id="replyLine">Jarvis is online. Ask anything by voice or text.</div>
+  </div>
+
+  <form class="composer" id="chatForm">
+    <button class="action-btn mic-btn" id="micBtn" type="button" title="Speak">Mic</button>
+    <input id="promptInput" type="text" placeholder="Ask Jarvis anything..." autocomplete="off" />
+    <button class="action-btn" id="sendBtn" type="submit">Send</button>
+  </form>
+
   <script>
-    let orbState="idle", voiceEnabled=true, liveMode=false, isListening=false, audioUnlocked=false;
-    let activeRequestId=0, resumeTimer=null;
-    const statusDot=document.getElementById("statusDot"), statusText=document.getElementById("statusText"), orbHint=document.getElementById("orbHint"), questionLine=document.getElementById("questionLine"), answerBody=document.getElementById("answerBody"), micBtn=document.getElementById("micBtn"), liveBtn=document.getElementById("liveBtn"), muteBtn=document.getElementById("muteBtn"), promptInput=document.getElementById("promptInput"), chatForm=document.getElementById("chatForm");
-    const CFG={ idle:{speed:1.0,pulse:0.04,label:"Idle · 3D Orbit"}, listening:{speed:2.8,pulse:0.12,label:"Listening · High Orbit"}, thinking:{speed:3.6,pulse:0.10,label:"Thinking · Analyzing"}, speaking:{speed:3.3,pulse:0.16,label:"Speaking · Active Orbit"} };
-    function setOrbState(s){ orbState=s; statusText.textContent=liveMode&&s==="idle"?"Live · Ready":CFG[s].label; orbHint.textContent=s==="listening"?"Listening...":s==="speaking"?"Speaking... tap orb to interrupt":s==="thinking"?"Processing...":(liveMode?"Live Mode Active":"Tap orb or Live for voice"); }
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const orbHint = document.getElementById("orbHint");
+    const userLine = document.getElementById("userLine");
+    const replyLine = document.getElementById("replyLine");
+    const promptInput = document.getElementById("promptInput");
+    const chatForm = document.getElementById("chatForm");
+    const micBtn = document.getElementById("micBtn");
+    const liveToggle = document.getElementById("liveToggle");
+    const voiceToggle = document.getElementById("voiceToggle");
+    const canvas = document.getElementById("orbCanvas");
+    const ctx = canvas.getContext("2d");
 
-    const player=new Audio();
-    const SILENT_WAV="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-    function unlockAudio(){
-      if(audioUnlocked) return;
-      audioUnlocked=true;
-      player.src=SILENT_WAV;
-      player.play().catch(()=>{ audioUnlocked=false; });
-    }
+    let mode = "idle"; // idle | listening | thinking | speaking
+    let voiceEnabled = true;
+    let liveMode = false;
+    let isListening = false;
+    let isBusy = false;
+    let activeRequestId = 0;
+    let liveResumeTimer = null;
 
-    // --- 60 FPS 3D Projected Holographic Orb ---
-    const canvas=document.getElementById("orbCanvas"), ctx=canvas.getContext("2d"), W=canvas.width, H=canvas.height, CX=W/2, CY=H/2, FOV=440;
-    let spd=1, pls=0.04, rotY=0, rotX=0, lastTime=performance.now();
+    // Persistent audio element unlocked for iPad / iOS Safari
+    const audioPlayer = new Audio();
+    audioPlayer.preload = "auto";
+    let audioUnlocked = false;
+    const SILENT_WAV =
+      "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
-    function makeSprite(c1,c2){
-      const s=document.createElement("canvas"); s.width=32; s.height=32;
-      const sc=s.getContext("2d"), g=sc.createRadialGradient(16,16,0,16,16,16);
-      g.addColorStop(0,"#ffffff"); g.addColorStop(0.28,c1); g.addColorStop(0.6,c2); g.addColorStop(1,"transparent");
-      sc.fillStyle=g; sc.fillRect(0,0,32,32); return s;
-    }
-    const sprites=[makeSprite("#7dd3fc","rgba(56,189,248,0.35)"), makeSprite("#d8b4fe","rgba(168,85,247,0.35)"), makeSprite("#fdba74","rgba(251,146,60,0.35)")];
-    const N=260, nodes=[], golden=Math.PI*(3-Math.sqrt(5));
-    for(let i=0;i<N;i++){ const y=1-(i/(N-1))*2, rad=Math.sqrt(1-y*y), th=golden*i; nodes.push({x:Math.cos(th)*rad, y:y, z:Math.sin(th)*rad, sp:i%3===0?0:(i%3===1?1:2)}); }
-    const rings=[{rx:170,tiltX:0.45,tiltZ:0.3,col:"#38bdf8",sp:0.9,spIdx:0},{rx:192,tiltX:-0.65,tiltZ:-0.5,col:"#a855f7",sp:-1.1,spIdx:1},{rx:212,tiltX:1.1,tiltZ:0.8,col:"#ec4899",sp:0.75,spIdx:1},{rx:150,tiltX:-0.25,tiltZ:1.25,col:"#fb923c",sp:1.3,spIdx:2}];
-
-    const coreAura=ctx.createRadialGradient(CX,CY,10,CX,CY,195);
-    coreAura.addColorStop(0,"rgba(125,211,252,0.28)"); coreAura.addColorStop(0.4,"rgba(168,85,247,0.16)"); coreAura.addColorStop(0.75,"rgba(251,146,60,0.05)"); coreAura.addColorStop(1,"transparent");
-    const holoBase=ctx.createRadialGradient(CX,CY+195,5,CX,CY+195,150);
-    holoBase.addColorStop(0,"rgba(56,189,248,0.28)"); holoBase.addColorStop(0.5,"rgba(168,85,247,0.12)"); holoBase.addColorStop(1,"transparent");
-
-    function project3D(x,y,z){ const scale=FOV/(FOV+z); return {px:CX+x*scale, py:CY+y*scale, scale, z}; }
-
-    function draw(now){
-      const dt=Math.min(0.05,(now-lastTime)/1000); lastTime=now;
-      const target=CFG[orbState]; spd+=(target.speed-spd)*0.08; pls+=(target.pulse-pls)*0.08;
-      rotY+=dt*0.95*spd; rotX+=dt*0.42*spd;
-      ctx.clearRect(0,0,W,H);
-
-      ctx.save(); ctx.translate(CX,CY+195); ctx.scale(1,0.25); ctx.translate(-CX,-(CY+195));
-      ctx.fillStyle=holoBase; ctx.beginPath(); ctx.arc(CX,CY+195,150,0,Math.PI*2); ctx.fill(); ctx.restore();
-
-      ctx.globalCompositeOperation="lighter";
-      ctx.fillStyle=coreAura; ctx.beginPath(); ctx.arc(CX,CY,195,0,Math.PI*2); ctx.fill();
-
-      const cy=Math.cos(rotY), sy=Math.sin(rotY), cx=Math.cos(rotX), sx=Math.sin(rotX), R=128*(1+Math.sin(rotY*2.4)*pls);
-      const proj=[];
-      for(let i=0;i<N;i++){ const n=nodes[i], x1=n.x*cy-n.z*sy, z1=n.x*sy+n.z*cy, y2=n.y*cx-z1*sx, z2=n.y*sx+z1*cx, p=project3D(x1*R,y2*R,z2*R); proj.push({px:p.px,py:p.py,s:p.scale,z:z2,sp:n.sp}); }
-      proj.sort((a,b)=>b.z-a.z);
-      for(let i=0;i<proj.length;i++){ const p=proj[i], da=Math.max(0.18,Math.min(1,(1-p.z)*0.55+0.25)), sz=(p.z<0?11:7)*p.s; ctx.globalAlpha=da; ctx.drawImage(sprites[p.sp],p.px-sz*0.5,p.py-sz*0.5,sz,sz); }
-
-      rings.forEach((rg)=>{
-        const a=rotY*rg.sp, ca=Math.cos(a), sa=Math.sin(a), ctxTilt=Math.cos(rg.tiltX), stx=Math.sin(rg.tiltX), cz=Math.cos(rg.tiltZ), sz=Math.sin(rg.tiltZ);
-        ctx.strokeStyle=rg.col; ctx.lineWidth=1.8; ctx.globalAlpha=0.55; ctx.beginPath();
-        let leadX=0, leadY=0, leadS=1;
-        for(let deg=0;deg<=360;deg+=8){
-          const rad=deg*Math.PI/180, x=Math.cos(rad)*rg.rx, z=Math.sin(rad)*rg.rx;
-          const x1=x*ca-z*sa, z1=x*sa+z*ca, y2=-z1*stx, z2=z1*ctxTilt, x3=x1*cz-y2*sz, y3=x1*sz+y2*cz, p=project3D(x3,y3,z2);
-          if(deg===0){ ctx.moveTo(p.px,p.py); leadX=p.px; leadY=p.py; leadS=p.scale; } else ctx.lineTo(p.px,p.py);
+    function unlockAudio() {
+      if (audioUnlocked) return;
+      audioUnlocked = true;
+      try {
+        audioPlayer.src = SILENT_WAV;
+        const p = audioPlayer.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            audioPlayer.pause();
+            audioPlayer.currentTime = 0;
+          }).catch(() => {});
         }
-        ctx.stroke(); ctx.globalAlpha=0.95; const ls=18*leadS; ctx.drawImage(sprites[rg.spIdx],leadX-ls*0.5,leadY-ls*0.5,ls,ls);
-      });
-
-      ctx.globalCompositeOperation="source-over"; ctx.globalAlpha=1;
-      requestAnimationFrame(draw);
-    }
-    requestAnimationFrame(draw);
-
-    function stopAudio(){
-      clearTimeout(resumeTimer);
-      player.onended=null; player.onerror=null;
-      if(!player.paused) player.pause();
-      if("speechSynthesis" in window && window.speechSynthesis.speaking){
-        window.speechSynthesis.cancel();
+      } catch (_) {}
+      if ("speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.getVoices();
+        } catch (_) {}
       }
     }
 
-    function resumeLive(){
-      clearTimeout(resumeTimer);
-      if(!liveMode || !rec) return;
-      resumeTimer=setTimeout(()=>{
-        if(liveMode && !isListening && orbState==="idle"){
-          try{ rec.start(); }catch(_){}
+    function setState(newMode, label, hint) {
+      mode = newMode;
+      statusText.textContent = label;
+      statusDot.className = "status-dot" + (newMode === "idle" ? "" : " " + newMode);
+      orbHint.textContent = hint || "Tap orb to speak";
+      micBtn.classList.toggle("recording", newMode === "listening");
+    }
+
+    function clearLiveTimer() {
+      if (liveResumeTimer) {
+        clearTimeout(liveResumeTimer);
+        liveResumeTimer = null;
+      }
+    }
+
+    function stopCurrentSpeech() {
+      try {
+        audioPlayer.pause();
+        audioPlayer.currentTime = 0;
+      } catch (_) {}
+      if ("speechSynthesis" in window && window.speechSynthesis.speaking) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch (_) {}
+      }
+    }
+
+    function scheduleResumeLive() {
+      clearLiveTimer();
+      if (!liveMode) return;
+      liveResumeTimer = setTimeout(() => {
+        if (liveMode && !isBusy && !isListening) {
+          startListening();
         }
       }, 500);
     }
 
-    function finishSpeaking(reqId){
-      if(reqId !== activeRequestId) return;
-      setOrbState("idle");
-      resumeLive();
-    }
+    function pickBritishMaleVoice() {
+      if (!("speechSynthesis" in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
 
-    function speak(text, b64, mime, reqId){
-      if(reqId !== activeRequestId) return;
-      if(!voiceEnabled){ finishSpeaking(reqId); return; }
-      stopAudio();
-      if(b64){
-        player.src=`data:${mime};base64,${b64}`;
-        setOrbState("speaking");
-        player.onended=()=>finishSpeaking(reqId);
-        player.onerror=()=>fallbackTTS(text, reqId);
-        player.play().catch(()=>fallbackTTS(text, reqId));
-      } else {
-        fallbackTTS(text, reqId);
+      const preferredNames = [
+        "daniel",
+        "google uk english male",
+        "ryan",
+        "arthur",
+        "oliver",
+        "george",
+        "alfie",
+        "brian",
+        "thomas",
+      ];
+
+      for (const target of preferredNames) {
+        const match = voices.find((v) => v.name.toLowerCase().includes(target));
+        if (match) return match;
       }
+
+      const ukVoice = voices.find(
+        (v) => v.lang && v.lang.toLowerCase().startsWith("en-gb")
+      );
+      if (ukVoice) return ukVoice;
+
+      return (
+        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) ||
+        voices[0]
+      );
     }
 
-    function fallbackTTS(text, reqId){
-      if(reqId !== activeRequestId) return;
-      if(!("speechSynthesis" in window)){ finishSpeaking(reqId); return; }
-      const voices=window.speechSynthesis.getVoices();
-      const male=voices.find(v=>v.lang.startsWith("en")&&["andrew","guy","ryan","daniel","david","alex","mark","male"].some(k=>v.name.toLowerCase().includes(k)));
-      const u=new SpeechSynthesisUtterance(text.replace(/[*_`#]/g,""));
-      if(male) u.voice=male;
-      u.pitch=0.88;
-      u.onstart=()=>{ if(reqId===activeRequestId) setOrbState("speaking"); };
-      u.onend=()=>finishSpeaking(reqId);
-      u.onerror=()=>finishSpeaking(reqId);
-      window.speechSynthesis.speak(u);
-    }
-
-    async function ask(text){
-      const reqId=++activeRequestId;
-      stopAudio();
-      setOrbState("thinking");
-      questionLine.textContent=`You: ${text}`;
-      answerBody.textContent="Thinking...";
-      const fd=new FormData();
-      fd.append("prompt",text);
-      fd.append("model","gemini-3.5-flash-lite");
-      fd.append("voice_output",String(voiceEnabled));
-      try{
-        const res=await fetch("/api/chat",{method:"POST",body:fd});
-        const d=await res.json();
-        if(reqId !== activeRequestId) return;
-        if(!res.ok) throw new Error(d.detail||"Request failed");
-        answerBody.textContent=d.answer;
-        speak(d.answer, d.audio_base64, d.audio_mime, reqId);
-      }catch(e){
-        if(reqId !== activeRequestId) return;
-        answerBody.textContent=`Error: ${e.message}`;
-        finishSpeaking(reqId);
-      }
-    }
-
-    muteBtn.onclick=()=>{
-      unlockAudio();
-      voiceEnabled=!voiceEnabled;
-      muteBtn.textContent=voiceEnabled?"🔊 Male Voice On":"🔇 Muted";
-      if(!voiceEnabled){ activeRequestId++; stopAudio(); setOrbState("idle"); resumeLive(); }
-    };
-
-    chatForm.onsubmit=(e)=>{
-      e.preventDefault();
-      unlockAudio();
-      const t=promptInput.value.trim();
-      if(!t) return;
-      promptInput.value="";
-      ask(t);
-    };
-
-    const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null;
-    if(SR){
-      rec=new SR(); rec.lang="en-US"; rec.interimResults=false;
-      rec.onstart=()=>{ isListening=true; setOrbState("listening"); micBtn.classList.add("recording"); micBtn.textContent="⏹️ Listening"; };
-      rec.onresult=(e)=>{
-        const transcript=e.results[0][0].transcript;
-        if(transcript) ask(transcript);
-      };
-      rec.onerror=(e)=>{
-        isListening=false;
-        micBtn.classList.remove("recording");
-        micBtn.textContent="🎙️ Speak";
-        if(liveMode && e.error==="no-speech" && orbState!=="thinking" && orbState!=="speaking"){
-          setOrbState("idle");
-          resumeLive();
-          return;
-        }
-        liveMode=false; liveBtn.textContent="✨ Live Off"; liveBtn.classList.remove("live-active");
-        if(orbState==="listening") setOrbState("idle");
-      };
-      rec.onend=()=>{
-        isListening=false;
-        micBtn.classList.remove("recording");
-        micBtn.textContent="🎙️ Speak";
-        if(orbState==="listening"){ setOrbState("idle"); resumeLive(); }
-      };
-    }
-
-    liveBtn.onclick=()=>{
-      unlockAudio();
-      if(!rec) return;
-      liveMode=!liveMode;
-      liveBtn.textContent=liveMode?"🟢 Live On":"✨ Live Off";
-      liveBtn.classList.toggle("live-active",liveMode);
-      if(liveMode){
-        activeRequestId++;
-        stopAudio();
-        if(!isListening) try{ rec.start(); }catch(_){}
-      }else{
-        activeRequestId++;
-        stopAudio();
-        if(isListening) try{ rec.stop(); }catch(_){}
-        setOrbState("idle");
-      }
-    };
-
-    function toggleMic(){
-      unlockAudio();
-      if(!rec) return;
-      if(orbState==="speaking" || orbState==="thinking"){
-        activeRequestId++;
-        stopAudio();
-        setOrbState("idle");
-        try{ rec.start(); }catch(_){}
+    function speakBrowserFallback(text, reqId, onDone) {
+      if (!("speechSynthesis" in window) || !voiceEnabled || reqId !== activeRequestId) {
+        onDone();
         return;
       }
-      if(isListening){ try{ rec.stop(); }catch(_){} }
-      else{ stopAudio(); try{ rec.start(); }catch(_){} }
-    }
-    micBtn.onclick=toggleMic; canvas.onclick=toggleMic;
-  </script>
-</body>
-</html><!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Jarvis — AI Voice &amp; Neural Orb</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='40%25' cy='35%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='35%25' stop-color='%2338bdf8'/%3E%3Cstop offset='75%25' stop-color='%23a855f7'/%3E%3Cstop offset='100%25' stop-color='%23000000'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3C/svg%3E" />
-  <style>
-    :root { --bg:#000000; --panel:rgba(10,12,24,0.82); --border:rgba(168,85,247,0.3); --text:#f1f5f9; --muted:#94a3b8; --blue:#38bdf8; --purple:#a855f7; --orange:#fb923c; }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:"Inter",system-ui,sans-serif; background:radial-gradient(circle at 50% 42%,rgba(56,189,248,0.09) 0%,rgba(88,28,135,0.08) 32%,#000000 70%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:16px 20px; overflow-x:hidden; }
-    header { width:100%; max-width:860px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; z-index:2; }
-    .brand { letter-spacing:0.22em; font-weight:700; font-size:1.05rem; background:linear-gradient(90deg,var(--blue),var(--purple),var(--orange)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; text-transform:uppercase; }
-    .status-pill { display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border-radius:999px; background:var(--panel); border:1px solid var(--border); font-size:0.8rem; color:var(--muted); backdrop-filter:blur(12px); }
-    .status-dot { width:8px; height:8px; border-radius:50%; background:linear-gradient(135deg,var(--blue),var(--purple)); box-shadow:0 0 12px var(--purple); transition:transform 0.25s,box-shadow 0.25s; }
-    .controls-top { display:flex; gap:8px; flex-wrap:wrap; }
-    .icon-btn { background:var(--panel); border:1px solid var(--border); color:var(--text); padding:7px 12px; border-radius:10px; cursor:pointer; font-size:0.82rem; backdrop-filter:blur(12px); }
-    .icon-btn.live-active { border-color:var(--blue); background:rgba(56,189,248,0.2); box-shadow:0 0 16px rgba(56,189,248,0.35); }
-    .orb-stage { position:relative; width:320px; height:320px; display:flex; align-items:center; justify-content:center; margin:4px 0; }
-    #orbCanvas { width:320px; height:320px; cursor:pointer; }
-    .orb-hint { position:absolute; bottom:2px; font-size:0.74rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted); pointer-events:none; }
-    .hud { width:100%; max-width:860px; display:flex; flex-direction:column; gap:12px; z-index:2; }
-    .response-card { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:16px 20px; min-height:110px; max-height:240px; overflow-y:auto; backdrop-filter:blur(18px); line-height:1.65; font-size:0.95rem; }
-    .question-line { font-size:0.85rem; color:var(--blue); margin-bottom:8px; }
-    .answer-body { white-space:pre-wrap; }
-    .input-bar { display:flex; gap:10px; align-items:center; background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:8px 10px; backdrop-filter:blur(18px); }
-    .input-bar input { flex:1; background:transparent; border:none; outline:none; color:var(--text); font-size:0.95rem; padding:6px 8px; }
-    .mic-btn,.send-btn { border:none; border-radius:12px; padding:10px 16px; font-weight:600; cursor:pointer; }
-    .mic-btn { background:rgba(168,85,247,0.18); color:#d8b4fe; border:1px solid rgba(168,85,247,0.45); }
-    .mic-btn.recording { background:rgba(56,189,248,0.24); color:var(--blue); border-color:var(--blue); }
-    .send-btn { background:linear-gradient(135deg,#3b82f6,#a855f7); color:#fff; }
-  </style>
-</head>
-<body>
-  <header>
-    <div class="brand">Jarvis</div>
-    <div class="status-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">Idle · 3D Orbit</span></div>
-    <div class="controls-top">
-      <button class="icon-btn" id="liveBtn">✨ Live Off</button>
-      <button class="icon-btn" id="muteBtn">🔊 Male Voice On</button>
-    </div>
-  </header>
-  <main class="orb-stage">
-    <canvas id="orbCanvas" width="560" height="560"></canvas>
-    <div class="orb-hint" id="orbHint">Tap orb or Live for voice</div>
-  </main>
-  <section class="hud">
-    <div class="response-card">
-      <div class="question-line" id="questionLine">Jarvis Online</div>
-      <div class="answer-body" id="answerBody">Tap ✨ Live for hands-free conversation, or tap Speak / type your question below.</div>
-    </div>
-    <form class="input-bar" id="chatForm">
-      <button type="button" class="mic-btn" id="micBtn">🎙️ Speak</button>
-      <input type="text" id="promptInput" placeholder="Ask Jarvis anything..." autocomplete="off" />
-      <button type="submit" class="send-btn">Send</button>
-    </form>
-  </section>
-  <script>
-    let orbState="idle", voiceEnabled=true, liveMode=false, isListening=false, audioUnlocked=false;
-    let activeRequestId=0, resumeTimer=null;
-    const statusDot=document.getElementById("statusDot"), statusText=document.getElementById("statusText"), orbHint=document.getElementById("orbHint"), questionLine=document.getElementById("questionLine"), answerBody=document.getElementById("answerBody"), micBtn=document.getElementById("micBtn"), liveBtn=document.getElementById("liveBtn"), muteBtn=document.getElementById("muteBtn"), promptInput=document.getElementById("promptInput"), chatForm=document.getElementById("chatForm");
-    const CFG={ idle:{speed:1.0,pulse:0.04,label:"Idle · 3D Orbit"}, listening:{speed:2.8,pulse:0.12,label:"Listening · High Orbit"}, thinking:{speed:3.6,pulse:0.10,label:"Thinking · Analyzing"}, speaking:{speed:3.3,pulse:0.16,label:"Speaking · Active Orbit"} };
-    function setOrbState(s){ orbState=s; statusText.textContent=liveMode&&s==="idle"?"Live · Ready":CFG[s].label; orbHint.textContent=s==="listening"?"Listening...":s==="speaking"?"Speaking... tap orb to interrupt":s==="thinking"?"Processing...":(liveMode?"Live Mode Active":"Tap orb or Live for voice"); }
+      if (window.speechSynthesis.speaking) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch (_) {}
+      }
 
-    const player=new Audio();
-    const SILENT_WAV="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-    function unlockAudio(){
-      if(audioUnlocked) return;
-      audioUnlocked=true;
-      player.src=SILENT_WAV;
-      player.play().catch(()=>{ audioUnlocked=false; });
+      const utter = new SpeechSynthesisUtterance(text);
+      const voice = pickBritishMaleVoice();
+      if (voice) utter.voice = voice;
+      utter.lang = (voice && voice.lang) || "en-GB";
+      utter.rate = 0.96;
+      utter.pitch = 0.92;
+
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        onDone();
+      };
+
+      utter.onend = finish;
+      utter.onerror = finish;
+      try {
+        window.speechSynthesis.speak(utter);
+      } catch (_) {
+        finish();
+      }
     }
 
-    // --- 60 FPS 3D Projected Holographic Orb ---
-    const canvas=document.getElementById("orbCanvas"), ctx=canvas.getContext("2d"), W=canvas.width, H=canvas.height, CX=W/2, CY=H/2, FOV=440;
-    let spd=1, pls=0.04, rotY=0, rotX=0, lastTime=performance.now();
+    function playReplyAudio(text, audioBase64, reqId) {
+      const finishAll = () => {
+        if (reqId !== activeRequestId) return;
+        isBusy = false;
+        setState("idle", "Jarvis Online", liveMode ? "Live Mode active" : "Tap orb to speak");
+        scheduleResumeLive();
+      };
 
-    function makeSprite(c1,c2){
-      const s=document.createElement("canvas"); s.width=32; s.height=32;
-      const sc=s.getContext("2d"), g=sc.createRadialGradient(16,16,0,16,16,16);
-      g.addColorStop(0,"#ffffff"); g.addColorStop(0.28,c1); g.addColorStop(0.6,c2); g.addColorStop(1,"transparent");
-      sc.fillStyle=g; sc.fillRect(0,0,32,32); return s;
-    }
-    const sprites=[makeSprite("#7dd3fc","rgba(56,189,248,0.35)"), makeSprite("#d8b4fe","rgba(168,85,247,0.35)"), makeSprite("#fdba74","rgba(251,146,60,0.35)")];
-    const N=260, nodes=[], golden=Math.PI*(3-Math.sqrt(5));
-    for(let i=0;i<N;i++){ const y=1-(i/(N-1))*2, rad=Math.sqrt(1-y*y), th=golden*i; nodes.push({x:Math.cos(th)*rad, y:y, z:Math.sin(th)*rad, sp:i%3===0?0:(i%3===1?1:2)}); }
-    const rings=[{rx:170,tiltX:0.45,tiltZ:0.3,col:"#38bdf8",sp:0.9,spIdx:0},{rx:192,tiltX:-0.65,tiltZ:-0.5,col:"#a855f7",sp:-1.1,spIdx:1},{rx:212,tiltX:1.1,tiltZ:0.8,col:"#ec4899",sp:0.75,spIdx:1},{rx:150,tiltX:-0.25,tiltZ:1.25,col:"#fb923c",sp:1.3,spIdx:2}];
+      if (!voiceEnabled || reqId !== activeRequestId) {
+        finishAll();
+        return;
+      }
 
-    const coreAura=ctx.createRadialGradient(CX,CY,10,CX,CY,195);
-    coreAura.addColorStop(0,"rgba(125,211,252,0.28)"); coreAura.addColorStop(0.4,"rgba(168,85,247,0.16)"); coreAura.addColorStop(0.75,"rgba(251,146,60,0.05)"); coreAura.addColorStop(1,"transparent");
-    const holoBase=ctx.createRadialGradient(CX,CY+195,5,CX,CY+195,150);
-    holoBase.addColorStop(0,"rgba(56,189,248,0.28)"); holoBase.addColorStop(0.5,"rgba(168,85,247,0.12)"); holoBase.addColorStop(1,"transparent");
+      setState("speaking", "Speaking...", "Tap orb to interrupt");
 
-    function project3D(x,y,z){ const scale=FOV/(FOV+z); return {px:CX+x*scale, py:CY+y*scale, scale, z}; }
-
-    function draw(now){
-      const dt=Math.min(0.05,(now-lastTime)/1000); lastTime=now;
-      const target=CFG[orbState]; spd+=(target.speed-spd)*0.08; pls+=(target.pulse-pls)*0.08;
-      rotY+=dt*0.95*spd; rotX+=dt*0.42*spd;
-      ctx.clearRect(0,0,W,H);
-
-      ctx.save(); ctx.translate(CX,CY+195); ctx.scale(1,0.25); ctx.translate(-CX,-(CY+195));
-      ctx.fillStyle=holoBase; ctx.beginPath(); ctx.arc(CX,CY+195,150,0,Math.PI*2); ctx.fill(); ctx.restore();
-
-      ctx.globalCompositeOperation="lighter";
-      ctx.fillStyle=coreAura; ctx.beginPath(); ctx.arc(CX,CY,195,0,Math.PI*2); ctx.fill();
-
-      const cy=Math.cos(rotY), sy=Math.sin(rotY), cx=Math.cos(rotX), sx=Math.sin(rotX), R=128*(1+Math.sin(rotY*2.4)*pls);
-      const proj=[];
-      for(let i=0;i<N;i++){ const n=nodes[i], x1=n.x*cy-n.z*sy, z1=n.x*sy+n.z*cy, y2=n.y*cx-z1*sx, z2=n.y*sx+z1*cx, p=project3D(x1*R,y2*R,z2*R); proj.push({px:p.px,py:p.py,s:p.scale,z:z2,sp:n.sp}); }
-      proj.sort((a,b)=>b.z-a.z);
-      for(let i=0;i<proj.length;i++){ const p=proj[i], da=Math.max(0.18,Math.min(1,(1-p.z)*0.55+0.25)), sz=(p.z<0?11:7)*p.s; ctx.globalAlpha=da; ctx.drawImage(sprites[p.sp],p.px-sz*0.5,p.py-sz*0.5,sz,sz); }
-
-      rings.forEach((rg)=>{
-        const a=rotY*rg.sp, ca=Math.cos(a), sa=Math.sin(a), ctxTilt=Math.cos(rg.tiltX), stx=Math.sin(rg.tiltX), cz=Math.cos(rg.tiltZ), sz=Math.sin(rg.tiltZ);
-        ctx.strokeStyle=rg.col; ctx.lineWidth=1.8; ctx.globalAlpha=0.55; ctx.beginPath();
-        let leadX=0, leadY=0, leadS=1;
-        for(let deg=0;deg<=360;deg+=8){
-          const rad=deg*Math.PI/180, x=Math.cos(rad)*rg.rx, z=Math.sin(rad)*rg.rx;
-          const x1=x*ca-z*sa, z1=x*sa+z*ca, y2=-z1*stx, z2=z1*ctxTilt, x3=x1*cz-y2*sz, y3=x1*sz+y2*cz, p=project3D(x3,y3,z2);
-          if(deg===0){ ctx.moveTo(p.px,p.py); leadX=p.px; leadY=p.py; leadS=p.scale; } else ctx.lineTo(p.px,p.py);
+      if (audioBase64) {
+        audioPlayer.onended = finishAll;
+        audioPlayer.onerror = () => speakBrowserFallback(text, reqId, finishAll);
+        audioPlayer.src = "data:audio/mpeg;base64," + audioBase64;
+        const playPromise = audioPlayer.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(() => speakBrowserFallback(text, reqId, finishAll));
         }
-        ctx.stroke(); ctx.globalAlpha=0.95; const ls=18*leadS; ctx.drawImage(sprites[rg.spIdx],leadX-ls*0.5,leadY-ls*0.5,ls,ls);
+      } else {
+        speakBrowserFallback(text, reqId, finishAll);
+      }
+    }
+
+    async function sendPrompt(text) {
+      const clean = (text || "").trim();
+      if (!clean) return;
+
+      unlockAudio();
+      clearLiveTimer();
+      stopRecognitionQuietly();
+      stopCurrentSpeech();
+
+      const reqId = ++activeRequestId;
+      isBusy = true;
+
+      userLine.textContent = "You: " + clean;
+      replyLine.textContent = "Processing...";
+      setState("thinking", "Thinking · Analyzing", "Jarvis is responding...");
+
+      try {
+        const formData = new FormData();
+        formData.append("prompt", clean);
+        formData.append("voice_output", voiceEnabled ? "true" : "false");
+
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+
+        if (reqId !== activeRequestId) return;
+
+        if (!res.ok || data.error) {
+          throw new Error(data.error || "Request failed.");
+        }
+
+        const reply = data.reply || "I did not catch that, sir.";
+        replyLine.textContent = reply;
+        playReplyAudio(reply, data.audio_base64 || null, reqId);
+      } catch (err) {
+        if (reqId !== activeRequestId) return;
+        replyLine.textContent = "Error: " + (err.message || "Could not reach Jarvis.");
+        isBusy = false;
+        setState("idle", "Jarvis Online", "Tap orb to try again");
+        scheduleResumeLive();
+      }
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+
+    if (SpeechRec) {
+      recognition = new SpeechRec();
+      recognition.lang = "en-US";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        isListening = true;
+        setState("listening", "Listening...", "Speak your question");
+      };
+
+      recognition.onresult = (event) => {
+        const transcript =
+          event.results &&
+          event.results[0] &&
+          event.results[0][0] &&
+          event.results[0][0].transcript
+            ? event.results[0][0].transcript.trim()
+            : "";
+        isListening = false;
+        try {
+          recognition.stop();
+        } catch (_) {}
+        if (transcript) {
+          sendPrompt(transcript);
+        } else {
+          setState("idle", "Jarvis Online", "Tap orb to speak");
+          scheduleResumeLive();
+        }
+      };
+
+      recognition.onerror = () => {
+        isListening = false;
+        if (!isBusy) {
+          setState("idle", "Jarvis Online", "Tap orb to speak");
+          if (liveMode) scheduleResumeLive();
+        }
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        if (!isBusy && mode === "listening") {
+          setState("idle", "Jarvis Online", "Tap orb to speak");
+          if (liveMode) scheduleResumeLive();
+        }
+      };
+    }
+
+    function stopRecognitionQuietly() {
+      if (recognition && isListening) {
+        try {
+          recognition.stop();
+        } catch (_) {}
+      }
+      isListening = false;
+    }
+
+    function startListening() {
+      unlockAudio();
+      if (!recognition) {
+        replyLine.textContent = "Voice input isn't supported in this browser. Type below instead.";
+        return;
+      }
+      if (isListening) return;
+      clearLiveTimer();
+      stopCurrentSpeech();
+      activeRequestId++;
+      isBusy = false;
+      try {
+        recognition.start();
+      } catch (_) {}
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = promptInput.value;
+      promptInput.value = "";
+      sendPrompt(val);
+    });
+
+    micBtn.addEventListener("click", () => {
+      unlockAudio();
+      if (isListening) {
+        stopRecognitionQuietly();
+        setState("idle", "Jarvis Online", "Tap orb to speak");
+      } else {
+        startListening();
+      }
+    });
+
+    canvas.addEventListener("click", () => {
+      unlockAudio();
+      if (isListening) {
+        stopRecognitionQuietly();
+        setState("idle", "Jarvis Online", "Tap orb to speak");
+      } else {
+        startListening();
+      }
+    });
+
+    liveToggle.addEventListener("click", () => {
+      unlockAudio();
+      liveMode = !liveMode;
+      liveToggle.textContent = liveMode ? "Live On" : "Live Off";
+      liveToggle.classList.toggle("live-active", liveMode);
+      if (liveMode) {
+        if (!isBusy && !isListening) startListening();
+      } else {
+        clearLiveTimer();
+        stopRecognitionQuietly();
+        if (!isBusy) setState("idle", "Jarvis Online", "Tap orb to speak");
+      }
+    });
+
+    voiceToggle.addEventListener("click", () => {
+      unlockAudio();
+      voiceEnabled = !voiceEnabled;
+      voiceToggle.textContent = voiceEnabled ? "British Voice On" : "Voice Off";
+      voiceToggle.classList.toggle("live-active", voiceEnabled);
+      if (!voiceEnabled) stopCurrentSpeech();
+    });
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const CX = W / 2;
+    const CY = H / 2;
+    const RADIUS = 186;
+
+    function createGlowSprite(colorInner, colorMid, size) {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const r = size / 2;
+      const grad = g.createRadialGradient(r, r, 0, r, r, r);
+      grad.addColorStop(0, colorInner);
+      grad.addColorStop(0.35, colorMid);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      return c;
+    }
+
+    const paletteSprites = [
+      createGlowSprite("rgba(224,242,254,1)", "rgba(56,189,248,0.55)", 32),
+      createGlowSprite("rgba(243,232,255,1)", "rgba(168,85,247,0.55)", 32),
+      createGlowSprite("rgba(253,244,255,1)", "rgba(232,121,249,0.55)", 32),
+      createGlowSprite("rgba(255,237,213,1)", "rgba(251,146,60,0.55)", 32),
+    ];
+    const coreGlow = createGlowSprite(
+      "rgba(56,189,248,0.22)",
+      "rgba(168,85,247,0.10)",
+      420
+    );
+
+    const NODE_COUNT = 260;
+    const nodes = [];
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < NODE_COUNT; i++) {
+      const y = 1 - (i / (NODE_COUNT - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = goldenAngle * i;
+      nodes.push({
+        x: Math.cos(theta) * rad,
+        y,
+        z: Math.sin(theta) * rad,
+        c: i % paletteSprites.length,
+        s: 0.75 + (i % 5) * 0.14,
       });
-
-      ctx.globalCompositeOperation="source-over"; ctx.globalAlpha=1;
-      requestAnimationFrame(draw);
-    }
-    requestAnimationFrame(draw);
-
-    function stopAudio(){
-      clearTimeout(resumeTimer);
-      player.onended=null; player.onerror=null;
-      if(!player.paused) player.pause();
-      if("speechSynthesis" in window && window.speechSynthesis.speaking){
-        window.speechSynthesis.cancel();
-      }
     }
 
-    function resumeLive(){
-      clearTimeout(resumeTimer);
-      if(!liveMode || !rec) return;
-      resumeTimer=setTimeout(()=>{
-        if(liveMode && !isListening && orbState==="idle"){
-          try{ rec.start(); }catch(_){}
-        }
-      }, 500);
-    }
-
-    function finishSpeaking(reqId){
-      if(reqId !== activeRequestId) return;
-      setOrbState("idle");
-      resumeLive();
-    }
-
-    function speak(text, b64, mime, reqId){
-      if(reqId !== activeRequestId) return;
-      if(!voiceEnabled){ finishSpeaking(reqId); return; }
-      stopAudio();
-      if(b64){
-        player.src=`data:${mime};base64,${b64}`;
-        setOrbState("speaking");
-        player.onended=()=>finishSpeaking(reqId);
-        player.onerror=()=>fallbackTTS(text, reqId);
-        player.play().catch(()=>fallbackTTS(text, reqId));
-      } else {
-        fallbackTTS(text, reqId);
-      }
-    }
-
-    function fallbackTTS(text, reqId){
-      if(reqId !== activeRequestId) return;
-      if(!("speechSynthesis" in window)){ finishSpeaking(reqId); return; }
-      const voices=window.speechSynthesis.getVoices();
-      const male=voices.find(v=>v.lang.startsWith("en")&&["andrew","guy","ryan","daniel","david","alex","mark","male"].some(k=>v.name.toLowerCase().includes(k)));
-      const u=new SpeechSynthesisUtterance(text.replace(/[*_`#]/g,""));
-      if(male) u.voice=male;
-      u.pitch=0.88;
-      u.onstart=()=>{ if(reqId===activeRequestId) setOrbState("speaking"); };
-      u.onend=()=>finishSpeaking(reqId);
-      u.onerror=()=>finishSpeaking(reqId);
-      window.speechSynthesis.speak(u);
-    }
-
-    async function ask(text){
-      const reqId=++activeRequestId;
-      stopAudio();
-      setOrbState("thinking");
-      questionLine.textContent=`You: ${text}`;
-      answerBody.textContent="Thinking...";
-      const fd=new FormData();
-      fd.append("prompt",text);
-      fd.append("model","gemini-3.5-flash-lite");
-      fd.append("voice_output",String(voiceEnabled));
-      try{
-        const res=await fetch("/api/chat",{method:"POST",body:fd});
-        const d=await res.json();
-        if(reqId !== activeRequestId) return;
-        if(!res.ok) throw new Error(d.detail||"Request failed");
-        answerBody.textContent=d.answer;
-        speak(d.answer, d.audio_base64, d.audio_mime, reqId);
-      }catch(e){
-        if(reqId !== activeRequestId) return;
-        answerBody.textContent=`Error: ${e.message}`;
-        finishSpeaking(reqId);
-      }
-    }
-
-    muteBtn.onclick=()=>{
-      unlockAudio();
-      voiceEnabled=!voiceEnabled;
-      muteBtn.textContent=voiceEnabled?"🔊 Male Voice On":"🔇 Muted";
-      if(!voiceEnabled){ activeRequestId++; stopAudio(); setOrbState("idle"); resumeLive(); }
-    };
-
-    chatForm.onsubmit=(e)=>{
-      e.preventDefault();
-      unlockAudio();
-      const t=promptInput.value.trim();
-      if(!t) return;
-      promptInput.value="";
-      ask(t);
-    };
-
-    const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null;
-    if(SR){
-      rec=new SR(); rec.lang="en-US"; rec.interimResults=false;
-      rec.onstart=()=>{ isListening=true; setOrbState("listening"); micBtn.classList.add("recording"); micBtn.textContent="⏹️ Listening"; };
-      rec.onresult=(e)=>{
-        const transcript=e.results[0][0].transcript;
-        if(transcript) ask(transcript);
-      };
-      rec.onerror=(e)=>{
-        isListening=false;
-        micBtn.classList.remove("recording");
-        micBtn.textContent="🎙️ Speak";
-        if(liveMode && e.error==="no-speech" && orbState!=="thinking" && orbState!=="speaking"){
-          setOrbState("idle");
-          resumeLive();
-          return;
-        }
-        liveMode=false; liveBtn.textContent="✨ Live Off"; liveBtn.classList.remove("live-active");
-        if(orbState==="listening") setOrbState("idle");
-      };
-      rec.onend=()=>{
-        isListening=false;
-        micBtn.classList.remove("recording");
-        micBtn.textContent="🎙️ Speak";
-        if(orbState==="listening"){ setOrbState("idle"); resumeLive(); }
-      };
-    }
-
-    liveBtn.onclick=()=>{
-      unlockAudio();
-      if(!rec) return;
-      liveMode=!liveMode;
-      liveBtn.textContent=liveMode?"🟢 Live On":"✨ Live Off";
-      liveBtn.classList.toggle("live-active",liveMode);
-      if(liveMode){
-        activeRequestId++;
-        stopAudio();
-        if(!isListening) try{ rec.start(); }catch(_){}
-      }else{
-        activeRequestId++;
-        stopAudio();
-        if(isListening) try{ rec.stop(); }catch(_){}
-        setOrbState("idle");
-      }
-    };
-
-    function toggleMic(){
-      unlockAudio();
-      if(!rec) return;
-      if(orbState==="speaking" || orbState==="thinking"){
-        activeRequestId++;
-        stopAudio();
-        setOrbState("idle");
-        try{ rec.start(); }catch(_){}
-        return;
-      }
-      if(isListening){ try{ rec.stop(); }catch(_){} }
-      else{ stopAudio(); try{ rec.start(); }catch(_){} }
-    }
-    micBtn.onclick=toggleMic; canvas.onclick=toggleMic;
-  </script>
-</body>
-</html>
+    const rings = [
+      { rx
