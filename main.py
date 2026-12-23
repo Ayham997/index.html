@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import json
 import os
 import re
 from typing import Optional
@@ -22,13 +23,14 @@ MODEL_CANDIDATES = [
     "gemini-3.8-flash",
 ]
 
-SYSTEM_PROMPT = (
-    "You are Jarvis, a calm, polite, sharp British-style AI assistant. "
-    "Speak naturally and concisely (2 to 4 clear sentences unless asked for "
-    "more detail). Avoid markdown symbols, bullet lists, or emojis so your "
-    "replies sound smooth when spoken aloud. Never mention science fairs, "
-    "exhibitions, or booths. Keep explanations accurate, engaging, and easy "
-    "to follow."
+BASE_SYSTEM_PROMPT = (
+    "You are Jarvis, an advanced personal AI assistant inspired by the calm, "
+    "sharp, polite British butler-engineer vibe. You assist the user every day "
+    "with coding, research, problem-solving, planning, studying, and general "
+    "questions. Be witty but concise and practical—give direct, intelligent "
+    "answers without fluff. Use 'sir' occasionally when natural, never every "
+    "sentence. Avoid excessive markdown symbols or emojis so replies sound "
+    "clean when spoken aloud. Never mention science fairs, exhibitions, or booths."
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +45,8 @@ def get_client() -> genai.Client:
 
 
 def clean_for_speech(text: str) -> str:
+    # Replace fenced code blocks with a short spoken hint so TTS stays crisp
+    text = re.sub(r"```[\s\S]*?```", " I've written the code on your screen. ", text)
     text = re.sub(r"[*_`#~>]+", "", text)
     text = re.sub(r"\[(.*?)\]\(.*?\)", r"\1", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -68,11 +72,44 @@ async def synthesize_male_speech_base64(text: str) -> Optional[str]:
     return base64.b64encode(bytes(audio_chunks)).decode("utf-8")
 
 
+def build_contents(history_json: str, user_text: str, audio_part: Optional[types.Part]) -> list:
+    contents = []
+    if history_json:
+        try:
+            raw_history = json.loads(history_json)
+            if isinstance(raw_history, list):
+                for turn in raw_history[-16:]:
+                    role = turn.get("role", "user")
+                    text = (turn.get("text") or "").strip()
+                    if not text:
+                        continue
+                    gemini_role = "model" if role == "model" else "user"
+                    contents.append(
+                        types.Content(
+                            role=gemini_role,
+                            parts=[types.Part.from_text(text=text[:4000])],
+                        )
+                    )
+        except Exception:
+            pass
+
+    current_parts = []
+    if audio_part is not None:
+        current_parts.append(audio_part)
+    if user_text:
+        current_parts.append(types.Part.from_text(text=user_text))
+
+    if current_parts:
+        contents.append(types.Content(role="user", parts=current_parts))
+    return contents
+
+
 def generate_with_fallback(
     client: genai.Client,
     contents: list,
+    system_instruction: str,
     preferred_model: str = "",
-) -> tuple[str, str]:
+) -> tuple[str, str, bool]:
     models = []
     if preferred_model and preferred_model in MODEL_CANDIDATES:
         models.append(preferred_model)
@@ -82,31 +119,43 @@ def generate_with_fallback(
 
     last_error = None
     for model_name in models:
-        for attempt in range(2):
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=contents,
-                    config=types.GenerateContentConfig(
-                        system_instruction=SYSTEM_PROMPT,
-                        temperature=0.6,
-                        max_output_tokens=300,
-                    ),
-                )
-                reply = (response.text or "").strip()
-                if reply:
-                    return reply, model_name
-            except Exception as exc:
-                last_error = exc
-                err_str = str(exc).upper()
-                retryable = any(
-                    code in err_str
-                    for code in ("503", "429", "RESOURCE_EXHAUSTED", "UNAVAILABLE")
-                )
-                if not retryable:
-                    break
-                if attempt == 0:
-                    continue
+        # Try with live Google Search grounding first, then without if unsupported
+        for use_search in (True, False):
+            for attempt in range(2):
+                try:
+                    config_kwargs = {
+                        "system_instruction": system_instruction,
+                        "temperature": 0.65,
+                        "max_output_tokens": 800,
+                    }
+                    if use_search:
+                        config_kwargs["tools"] = [
+                            types.Tool(google_search=types.GoogleSearch())
+                        ]
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=types.GenerateContentConfig(**config_kwargs),
+                    )
+                    reply = (response.text or "").strip()
+                    if reply:
+                        return reply, model_name, use_search
+                except Exception as exc:
+                    last_error = exc
+                    err_str = str(exc).upper()
+                    if use_search and any(
+                        tok in err_str
+                        for tok in ("TOOL", "SEARCH", "GROUNDING", "INVALID_ARGUMENT", "NOT SUPPORTED")
+                    ):
+                        break
+                    retryable = any(
+                        code in err_str
+                        for code in ("503", "429", "RESOURCE_EXHAUSTED", "UNAVAILABLE")
+                    )
+                    if not retryable:
+                        break
+                    if attempt == 0:
+                        continue
     raise RuntimeError(f"All Gemini models failed: {last_error}")
 
 
@@ -118,40 +167,43 @@ async def serve_index():
 @app.post("/api/chat")
 async def chat(
     prompt: str = Form(""),
+    history: str = Form("[]"),
+    local_time: str = Form(""),
     model: str = Form(""),
     voice_output: str = Form("true"),
     audio: Optional[UploadFile] = File(None),
 ):
     try:
         client = get_client()
-        contents = []
+        audio_part = None
 
         if audio is not None:
             audio_bytes = await audio.read()
             if audio_bytes:
                 mime_type = audio.content_type or "audio/webm"
-                contents.append(
-                    types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
-                )
+                audio_part = types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
 
         user_text = (prompt or "").strip()
-        if user_text:
-            contents.append(user_text)
-        elif not contents:
+        if not user_text and audio_part is None:
             return JSONResponse(
                 {"error": "Please enter a question or speak into the microphone."},
                 status_code=400,
             )
 
-        reply, model_used = await asyncio.to_thread(
-            generate_with_fallback, client, contents, model.strip()
+        contents = build_contents(history, user_text, audio_part)
+        system_instruction = BASE_SYSTEM_PROMPT
+        if local_time.strip():
+            system_instruction += f" The user's current local date and time is: {local_time.strip()}."
+
+        reply, model_used, used_search = await asyncio.to_thread(
+            generate_with_fallback, client, contents, system_instruction, model.strip()
         )
 
         audio_b64 = None
         if voice_output.lower() in ("true", "1", "yes", "on"):
             try:
                 audio_b64 = await asyncio.wait_for(
-                    synthesize_male_speech_base64(reply), timeout=5.0
+                    synthesize_male_speech_base64(reply), timeout=7.5
                 )
             except Exception:
                 audio_b64 = None
@@ -161,6 +213,7 @@ async def chat(
                 "reply": reply,
                 "audio_base64": audio_b64,
                 "model_used": model_used,
+                "used_search": used_search,
                 "voice": MALE_VOICE,
             }
         )
