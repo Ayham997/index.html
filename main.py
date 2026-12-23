@@ -71,7 +71,6 @@ ALLOWED_SYSTEM_ACTIONS = {
 PENDING_COMMANDS = collections.deque(maxlen=20)
 COMMAND_TTL_SECONDS = 60
 
-# Cache live weather/location for 2 minutes per rounded coordinate
 WEATHER_CACHE: dict[tuple[float, float], tuple[float, str, str]] = {}
 WEATHER_CACHE_TTL = 120
 
@@ -111,22 +110,30 @@ BASE_SYSTEM_PROMPT = (
 
 PC_CONTROL_PROMPT = (
     "\n\nPC CONTROL IS ENABLED AND AUTHORIZED. When the user asks to open, launch, "
-    "close, or control their Windows PC apps/system, confirm briefly in your reply "
-    "and append EXACTLY ONE tag at the very end in one of these formats:\n"
-    "- Open app: [[ACTION:open:<app>]] where <app> is one of: "
+    "close, or control their Windows PC apps, websites, or system, confirm briefly "
+    "in your reply and append EXACTLY ONE tag at the very end in one of these formats:\n"
+    "- Open desktop app: [[ACTION:open:<app>]] where <app> is one of: "
     + ", ".join(sorted(ALLOWED_OPEN_APPS))
     + "\n- Close app: [[ACTION:close:<app>]] where <app> is one of: "
     + ", ".join(sorted(ALLOWED_CLOSE_APPS))
     + "\n- System control: [[ACTION:system:<cmd>]] where <cmd> is one of: "
     + ", ".join(sorted(ALLOWED_SYSTEM_ACTIONS))
-    + "\nOnly include an [[ACTION:...]] tag when the user explicitly asks to "
-    "perform that PC action."
+    + "\n- Open ANY website or web search directly in the browser: "
+    "[[ACTION:url:https://...]] (for example: "
+    "[[ACTION:url:https://www.youtube.com]], "
+    "[[ACTION:url:https://mail.google.com]], "
+    "[[ACTION:url:https://github.com]], "
+    "[[ACTION:url:https://www.youtube.com/results?search_query=iron+man]]). "
+    "ALWAYS use [[ACTION:url:...]] when the user asks to open a website like "
+    "YouTube, Gmail, Google, Instagram, Netflix, Reddit, GitHub, Spotify web, "
+    "etc., instead of only opening Chrome or Edge. "
+    "Only include an [[ACTION:...]] tag when the user explicitly asks to perform it."
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_FILE = os.path.join(BASE_DIR, "index.html")
 ACTION_REGEX = re.compile(
-    r"\[\s*\[\s*ACTION\s*:\s*(open\vert{}close\vert{}system)\s*:\s*([a-z0-9_]+)\s*\]\s*\]",
+    r"\[\s*\[\s*ACTION\s*:\s*(open|close|system|url)\s*:\s*([^\]]+?)\s*\]\s*\]",
     re.IGNORECASE,
 )
 
@@ -143,6 +150,15 @@ def token_matches(provided: str) -> bool:
     if not expected or not provided:
         return False
     return hmac.compare_digest(provided.strip(), expected)
+
+
+def is_safe_url(url: str) -> bool:
+    u = url.strip()
+    if not (u.startswith("https://") or u.startswith("http://")):
+        return False
+    if any(ch in u for ch in (" ", '"', "'", "<", ">", ";", "|", "`", "\n", "\r")):
+        return False
+    return len(u) <= 300
 
 
 def fetch_json(url: str, timeout: float = 4.0) -> dict:
@@ -229,15 +245,22 @@ def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
         return cleaned_reply, None
 
     kind = match.group(1).lower()
-    target = match.group(2).lower()
+    target = match.group(2).strip()
+
+    if kind == "url":
+        if is_safe_url(target):
+            return cleaned_reply, {"kind": "url", "target": target, "ts": time.time()}
+        return cleaned_reply, None
+
+    target_lower = target.lower()
     valid = (
-        (kind == "open" and target in ALLOWED_OPEN_APPS)
-        or (kind == "close" and target in ALLOWED_CLOSE_APPS)
-        or (kind == "system" and target in ALLOWED_SYSTEM_ACTIONS)
+        (kind == "open" and target_lower in ALLOWED_OPEN_APPS)
+        or (kind == "close" and target_lower in ALLOWED_CLOSE_APPS)
+        or (kind == "system" and target_lower in ALLOWED_SYSTEM_ACTIONS)
     )
     if not valid:
         return cleaned_reply, None
-    return cleaned_reply, {"kind": kind, "target": target, "ts": time.time()}
+    return cleaned_reply, {"kind": kind, "target": target_lower, "ts": time.time()}
 
 
 def clean_for_speech(text: str) -> str:
