@@ -288,7 +288,7 @@
     }
     .modal-btn.danger { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
 
-    /* HOLO DESK (webcam AR + floating draggable panels + MediaPipe hand tracking) */
+    /* HOLO DESK */
     #holoDesk {
       position: fixed;
       inset: 0;
@@ -336,31 +336,86 @@
       flex-wrap: wrap;
     }
     .holo-title {
-      font-size: 0.85rem;
+      font-size: 0.8rem;
       font-weight: 700;
-      letter-spacing: 0.24em;
+      letter-spacing: 0.2em;
       text-transform: uppercase;
       color: #67e8f9;
       text-shadow: 0 0 12px rgba(34, 211, 238, 0.7);
-      background: rgba(2, 18, 32, 0.55);
+      background: rgba(2, 18, 32, 0.58);
       border: 1px solid rgba(34, 211, 238, 0.45);
       padding: 7px 14px;
       border-radius: 999px;
       backdrop-filter: blur(8px);
     }
-    .holo-exit-btn {
+    .holo-top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .holo-pill-btn {
       background: rgba(2, 18, 32, 0.68);
-      border: 1px solid rgba(34, 211, 238, 0.65);
+      border: 1px solid rgba(34, 211, 238, 0.6);
       color: #cffafe;
       padding: 7px 14px;
       border-radius: 999px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       letter-spacing: 0.1em;
       text-transform: uppercase;
       cursor: pointer;
       backdrop-filter: blur(8px);
+      transition: background 0.15s, box-shadow 0.15s;
     }
-    .holo-exit-btn:hover { background: rgba(34, 211, 238, 0.25); }
+    .holo-pill-btn:hover, .holo-pill-btn.hovered {
+      background: rgba(34, 211, 238, 0.35);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.65);
+    }
+    .holo-pill-btn.active {
+      border-color: #fb923c;
+      background: rgba(251, 146, 60, 0.28);
+      color: #ffedd5;
+      box-shadow: 0 0 18px rgba(251, 146, 60, 0.55);
+    }
+
+    /* Floating Mic Dock inside Holo Desk */
+    .holo-mic-dock {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 1255;
+    }
+    .holo-mic-btn {
+      min-width: 112px;
+      height: 48px;
+      border-radius: 999px;
+      background: rgba(2, 24, 42, 0.78);
+      border: 2px solid rgba(34, 211, 238, 0.78);
+      color: #ecfeff;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.45);
+      transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .holo-mic-btn:hover, .holo-mic-btn.hovered {
+      transform: scale(1.06);
+      background: rgba(34, 211, 238, 0.35);
+      box-shadow: 0 0 28px rgba(34, 211, 238, 0.8);
+    }
+    .holo-mic-btn.recording {
+      border-color: #ffffff;
+      background: rgba(34, 211, 238, 0.55);
+      box-shadow: 0 0 36px rgba(34, 211, 238, 1);
+      animation: micPulse 1.1s ease-in-out infinite;
+    }
+    @keyframes micPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+
     .holo-panel {
       position: absolute;
       background: rgba(4, 24, 42, 0.58);
@@ -409,11 +464,7 @@
       to { transform: rotate(360deg); }
     }
     .holo-stat { font-size: 0.82rem; color: #bae6fd; line-height: 1.45; }
-    .holo-app-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-    }
+    .holo-app-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
     .holo-app-btn {
       background: rgba(14, 116, 144, 0.35);
       border: 1px solid rgba(34, 211, 238, 0.45);
@@ -518,7 +569,10 @@
 
     <div class="holo-topbar">
       <div class="holo-title" id="holoStatusTitle">HOLO DESK · INITIALIZING</div>
-      <button class="holo-exit-btn" id="holoExitBtn" type="button">Exit Holo Desk</button>
+      <div class="holo-top-actions">
+        <button class="holo-pill-btn" id="holoWakeBtn" type="button">Wake Off</button>
+        <button class="holo-pill-btn" id="holoExitBtn" type="button">Exit Holo Desk</button>
+      </div>
     </div>
 
     <div class="holo-panel" id="panelCore" style="left: 24px; top: 84px;">
@@ -541,9 +595,14 @@
       </div>
     </div>
 
-    <div class="holo-panel" id="panelLog" style="left: 24px; bottom: 26px; width: 270px;">
+    <div class="holo-panel" id="panelLog" style="left: 24px; bottom: 86px; width: 270px;">
       <div class="holo-panel-head"><span>Jarvis Feed</span><span id="holoClock"></span></div>
       <div class="holo-stat" id="holoReplyText">Welcome home, sir. Holo Desk is standing by.</div>
+    </div>
+
+    <!-- Floating Pinch-Clickable Mic Dock inside Holo Desk -->
+    <div class="holo-mic-dock">
+      <button class="holo-mic-btn" id="holoMicBtn" type="button">Mic</button>
     </div>
   </div>
 
@@ -575,6 +634,8 @@
     const handCtx = handCanvas.getContext("2d");
     const handCursor = document.getElementById("handCursor");
     const holoStatusTitle = document.getElementById("holoStatusTitle");
+    const holoWakeBtn = document.getElementById("holoWakeBtn");
+    const holoMicBtn = document.getElementById("holoMicBtn");
     const holoExitBtn = document.getElementById("holoExitBtn");
     const holoReplyText = document.getElementById("holoReplyText");
     const holoClock = document.getElementById("holoClock");
@@ -601,8 +662,7 @@
 
     function updateClock() {
       const now = new Date();
-      const t = now.toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
-      clockDisplay.textContent = t;
+      clockDisplay.textContent = now.toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
       holoClock.textContent = now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
     }
     updateClock();
@@ -705,6 +765,8 @@
     let isBusy = false;
     let activeRequestId = 0;
     let resumeTimer = null;
+    let holoOpen = false;
+    let holoBaseTitle = "HOLO DESK · HAND TRACKING ACTIVE";
 
     const audioPlayer = new Audio();
     audioPlayer.preload = "auto";
@@ -751,12 +813,38 @@
       return 'Say "Wake up Jarvis" or "Activate Holo Desk"';
     }
 
+    function syncHoloStatus(newMode) {
+      if (!holoOpen) return;
+      if (newMode === "listening") {
+        holoStatusTitle.textContent = "HOLO DESK · LISTENING...";
+        holoMicBtn.textContent = "Listening";
+      } else if (newMode === "thinking") {
+        holoStatusTitle.textContent = "HOLO DESK · THINKING...";
+        holoMicBtn.textContent = "Mic";
+      } else if (newMode === "speaking") {
+        holoStatusTitle.textContent = "HOLO DESK · SPEAKING...";
+        holoMicBtn.textContent = "Mic";
+      } else {
+        holoStatusTitle.textContent = holoBaseTitle;
+        holoMicBtn.textContent = "Mic";
+      }
+      holoMicBtn.classList.toggle("recording", newMode === "listening");
+    }
+
     function setState(newMode, label, hint) {
       mode = newMode;
       statusText.textContent = label;
       statusDot.className = "status-dot" + (newMode === "idle" ? "" : " " + newMode);
       orbHint.textContent = hint || defaultHint();
       micBtn.classList.toggle("recording", newMode === "listening");
+      syncHoloStatus(newMode);
+    }
+
+    function syncWakeButtons() {
+      wakeToggle.textContent = wakeMode ? "Wake On" : "Wake Off";
+      wakeToggle.classList.toggle("wake-active", wakeMode);
+      holoWakeBtn.textContent = wakeMode ? "Wake On" : "Wake Off";
+      holoWakeBtn.classList.toggle("active", wakeMode);
     }
 
     function clearTimers() {
@@ -771,6 +859,7 @@
         awaitingTimer = setTimeout(() => {
           awaitingCommand = false;
           if (!isBusy && wakeMode) setState("idle", 'Waiting for "Jarvis"', 'Say "Jarvis" to activate');
+          else if (!isBusy) setState("idle", "Jarvis Online", defaultHint());
         }, 12000);
       }
     }
@@ -864,7 +953,6 @@
       const clean = (text || "").trim();
       if (!clean) return;
 
-      // Instant local Holo Desk voice triggers
       const low = clean.toLowerCase();
       if (/\b(activate|open|start|enable|show)\s+(?:the\s+)?holo\s*desk\b/i.test(low)) {
         appendMessage("user", clean);
@@ -1005,6 +1093,32 @@
       try { recognition.start(); } catch (_) {}
     }
 
+    function toggleManualMic() {
+      unlockAudio();
+      if (isListening && awaitingCommand) {
+        setAwaitingCommand(false);
+        stopRecognitionQuietly();
+        setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
+      } else {
+        startListening(false);
+      }
+    }
+
+    function toggleWakeMode() {
+      unlockAudio();
+      wakeMode = !wakeMode;
+      syncWakeButtons();
+      if (wakeMode) {
+        appendMessage("model", 'Wake word active, sir. Just say "Jarvis" anytime.');
+        if (!isBusy && !isListening) startListening(true);
+      } else {
+        setAwaitingCommand(false);
+        clearTimers();
+        if (!liveMode) stopRecognitionQuietly();
+        if (!isBusy) setState("idle", "Jarvis Online", defaultHint());
+      }
+    }
+
     chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const val = promptInput.value;
@@ -1019,38 +1133,11 @@
       }
     });
 
-    micBtn.addEventListener("click", () => {
-      unlockAudio();
-      if (isListening && awaitingCommand) {
-        setAwaitingCommand(false);
-        stopRecognitionQuietly();
-        setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
-      } else startListening(false);
-    });
-    canvas.addEventListener("click", () => {
-      unlockAudio();
-      if (isListening && awaitingCommand) {
-        setAwaitingCommand(false);
-        stopRecognitionQuietly();
-        setState("idle", wakeMode ? 'Waiting for "Jarvis"' : "Jarvis Online", defaultHint());
-      } else startListening(false);
-    });
-
-    wakeToggle.addEventListener("click", () => {
-      unlockAudio();
-      wakeMode = !wakeMode;
-      wakeToggle.textContent = wakeMode ? "Wake On" : "Wake Off";
-      wakeToggle.classList.toggle("wake-active", wakeMode);
-      if (wakeMode) {
-        appendMessage("model", 'Wake word active, sir. Just say "Jarvis" anytime.');
-        if (!isBusy && !isListening) startListening(true);
-      } else {
-        setAwaitingCommand(false);
-        clearTimers();
-        if (!liveMode) stopRecognitionQuietly();
-        if (!isBusy) setState("idle", "Jarvis Online", defaultHint());
-      }
-    });
+    micBtn.addEventListener("click", toggleManualMic);
+    holoMicBtn.addEventListener("click", toggleManualMic);
+    canvas.addEventListener("click", toggleManualMic);
+    wakeToggle.addEventListener("click", toggleWakeMode);
+    holoWakeBtn.addEventListener("click", toggleWakeMode);
 
     liveToggle.addEventListener("click", () => {
       unlockAudio();
@@ -1082,8 +1169,7 @@
       if (wakeMode || liveMode) scheduleAutoListen(500);
     });
 
-    // ============ HOLO DESK (Webcam + MediaPipe Hands + Draggable Panels) ============
-    let holoOpen = false;
+    // ============ HOLO DESK (Webcam + MediaPipe Hands + Pinch Mic & Apps) ============
     let holoStream = null;
     let mpHands = null;
     let mpLoopRunning = false;
@@ -1092,17 +1178,14 @@
     let wasPinching = false;
     let lastButtonClickTime = 0;
 
-    // Mouse/touch drag for every floating holo panel
     document.querySelectorAll(".holo-panel").forEach((panel) => {
       let dragging = false, ox = 0, oy = 0;
       panel.addEventListener("pointerdown", (e) => {
         if (e.target.closest("button")) return;
         dragging = true;
         const rect = panel.getBoundingClientRect();
-        ox = e.clientX - rect.left;
-        oy = e.clientY - rect.top;
-        panel.style.right = "auto";
-        panel.style.bottom = "auto";
+        ox = e.clientX - rect.left; oy = e.clientY - rect.top;
+        panel.style.right = "auto"; panel.style.bottom = "auto";
         panel.classList.add("grabbing");
         panel.setPointerCapture(e.pointerId);
       });
@@ -1116,20 +1199,14 @@
     });
 
     document.querySelectorAll(".holo-app-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        unlockAudio();
-        sendPrompt(btn.dataset.cmd);
-      });
+      btn.addEventListener("click", () => { unlockAudio(); sendPrompt(btn.dataset.cmd); });
     });
 
     function loadScript(src) {
       return new Promise((resolve, reject) => {
         if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
         const s = document.createElement("script");
-        s.src = src;
-        s.crossOrigin = "anonymous";
-        s.onload = resolve;
-        s.onerror = reject;
+        s.src = src; s.crossOrigin = "anonymous"; s.onload = resolve; s.onerror = reject;
         document.head.appendChild(s);
       });
     }
@@ -1139,6 +1216,8 @@
       [5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],
       [13,17],[17,18],[18,19],[19,20],[0,17]
     ];
+
+    const PINCH_TARGETS = ".holo-app-btn, #holoMicBtn, #holoWakeBtn, #holoExitBtn";
 
     function handleHandResults(results) {
       if (!holoOpen) return;
@@ -1154,7 +1233,6 @@
         return;
       }
 
-      // Draw holographic cyan hand skeleton
       handCtx.strokeStyle = "rgba(34, 211, 238, 0.72)";
       handCtx.lineWidth = 2;
       for (const [a, b] of HAND_CONNECTIONS) {
@@ -1170,31 +1248,24 @@
         handCtx.fill();
       }
 
-      // Index tip (8) & thumb tip (4)
-      const idx = landmarks[8];
-      const thm = landmarks[4];
-      const cx = (1 - idx.x) * w;
-      const cy = idx.y * h;
-      const dist = Math.hypot(idx.x - thm.x, idx.y - thm.y);
-      const isPinching = dist < 0.055;
+      const idx = landmarks[8], thm = landmarks[4];
+      const cx = (1 - idx.x) * w, cy = idx.y * h;
+      const isPinching = Math.hypot(idx.x - thm.x, idx.y - thm.y) < 0.055;
 
       handCursor.style.display = "block";
       handCursor.style.left = cx + "px";
       handCursor.style.top = cy + "px";
       handCursor.classList.toggle("pinching", isPinching);
 
-      // Highlight hovered Holo App button
-      document.querySelectorAll(".holo-app-btn").forEach((b) => {
+      document.querySelectorAll(PINCH_TARGETS).forEach((b) => {
         const r = b.getBoundingClientRect();
-        const over = cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom;
-        b.classList.toggle("hovered", over);
+        b.classList.toggle("hovered", cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom);
       });
 
       if (isPinching && !wasPinching) {
-        // Check if pinching an app button first
         const now = Date.now();
         let hitBtn = null;
-        document.querySelectorAll(".holo-app-btn, #holoExitBtn").forEach((b) => {
+        document.querySelectorAll(PINCH_TARGETS).forEach((b) => {
           const r = b.getBoundingClientRect();
           if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) hitBtn = b;
         });
@@ -1202,15 +1273,12 @@
           lastButtonClickTime = now;
           hitBtn.click();
         } else {
-          // Otherwise grab a floating panel under the pinch
           document.querySelectorAll(".holo-panel").forEach((p) => {
             const r = p.getBoundingClientRect();
             if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
               grabbedPanel = p;
-              grabOffsetX = cx - r.left;
-              grabOffsetY = cy - r.top;
-              p.style.right = "auto";
-              p.style.bottom = "auto";
+              grabOffsetX = cx - r.left; grabOffsetY = cy - r.top;
+              p.style.right = "auto"; p.style.bottom = "auto";
               p.classList.add("grabbing");
             }
           });
@@ -1232,7 +1300,8 @@
       holoOpen = true;
       holoDesk.classList.add("open");
       holoToggle.classList.add("holo-active");
-      holoStatusTitle.textContent = "HOLO DESK · STARTING CAMERA";
+      holoBaseTitle = "HOLO DESK · STARTING CAMERA";
+      holoStatusTitle.textContent = holoBaseTitle;
 
       try {
         holoStream = await navigator.mediaDevices.getUserMedia({
@@ -1241,9 +1310,11 @@
         });
         holoVideo.srcObject = holoStream;
         await holoVideo.play();
-        holoStatusTitle.textContent = "HOLO DESK · LOADING HAND TRACKING";
+        holoBaseTitle = "HOLO DESK · LOADING HAND TRACKING";
+        syncHoloStatus(mode);
       } catch (_) {
-        holoStatusTitle.textContent = "HOLO DESK · MOUSE / TOUCH MODE (NO CAMERA)";
+        holoBaseTitle = "HOLO DESK · MOUSE / TOUCH MODE";
+        syncHoloStatus(mode);
         return;
       }
 
@@ -1261,7 +1332,8 @@
           });
           mpHands.onResults(handleHandResults);
         }
-        holoStatusTitle.textContent = "HOLO DESK · HAND TRACKING ACTIVE";
+        holoBaseTitle = "HOLO DESK · HAND TRACKING ACTIVE";
+        syncHoloStatus(mode);
         if (!mpLoopRunning) {
           mpLoopRunning = true;
           const step = async () => {
@@ -1274,7 +1346,8 @@
           requestAnimationFrame(step);
         }
       } catch (_) {
-        holoStatusTitle.textContent = "HOLO DESK · CAMERA ACTIVE (DRAG WITH MOUSE/TOUCH)";
+        holoBaseTitle = "HOLO DESK · CAMERA ACTIVE";
+        syncHoloStatus(mode);
       }
     }
 
@@ -1284,10 +1357,7 @@
       holoToggle.classList.remove("holo-active");
       handCursor.style.display = "none";
       handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
-      if (holoStream) {
-        holoStream.getTracks().forEach((t) => t.stop());
-        holoStream = null;
-      }
+      if (holoStream) { holoStream.getTracks().forEach((t) => t.stop()); holoStream = null; }
       holoVideo.srcObject = null;
     }
 
