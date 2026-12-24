@@ -105,13 +105,17 @@ BASE_SYSTEM_PROMPT = (
     "and general questions. Be witty but concise and practical—give direct, "
     "intelligent answers without fluff. Use 'sir' occasionally when natural, "
     "never every sentence. Avoid excessive markdown symbols or emojis so replies "
-    "sound clean when spoken aloud. Never mention science fairs, exhibitions, or booths."
+    "sound clean when spoken aloud. Never mention science fairs, exhibitions, or booths. "
+    "Only mention location or weather data when the user specifically asks about it."
 )
 
 PC_CONTROL_PROMPT = (
     "\n\nPC CONTROL IS ENABLED AND AUTHORIZED. When the user asks to open, launch, "
-    "close, or control their Windows PC apps, websites, or system, confirm briefly "
-    "in your reply and append EXACTLY ONE tag at the very end in one of these formats:\n"
+    "close, or control their Windows PC apps, websites, or system:\n"
+    "1. Your visible reply MUST be a short, clean confirmation like "
+    "'Opening Discord for you, sir.' or 'Opening YouTube for you, sir.' — "
+    "NEVER include any URL, https link, or technical tag in the visible text.\n"
+    "2. Append EXACTLY ONE action tag at the very end in one of these formats:\n"
     "- Open desktop app: [[ACTION:open:<app>]] where <app> is one of: "
     + ", ".join(sorted(ALLOWED_OPEN_APPS))
     + "\n- Close app: [[ACTION:close:<app>]] where <app> is one of: "
@@ -136,6 +140,8 @@ ACTION_REGEX = re.compile(
     r"\[\s*\[\s*ACTION\s*:\s*(open|close|system|url)\s*:\s*([^\]]+?)\s*\]\s*\]",
     re.IGNORECASE,
 )
+URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
+MD_LINK_REGEX = re.compile(r"\[([^\]]+)\]\(https?://[^)]+\)", re.IGNORECASE)
 
 
 def get_client() -> genai.Client:
@@ -221,7 +227,7 @@ def get_live_env_context(lat: float, lon: float) -> tuple[str, str]:
         rain_prob = (daily.get("precipitation_probability_max") or [None])[0]
 
         weather_text = (
-            f"Real-time meteorological data at {location_label} "
+            f"Background real-time data (only mention if asked) at {location_label} "
             f"(lat {lat:.4f}, lon {lon:.4f}): "
             f"{cond}, {temp}°C (feels like {feels}°C), humidity {hum}%, "
             f"wind {wind} km/h from {wind_dir}°, pressure {press} hPa, "
@@ -232,10 +238,17 @@ def get_live_env_context(lat: float, lon: float) -> tuple[str, str]:
         if temp is not None:
             badge = f"{short_place + ' · ' if short_place else ''}{round(temp)}°C"
     except Exception:
-        weather_text = f"User's current location: {location_label} (lat {lat:.4f}, lon {lon:.4f})."
+        weather_text = f"Background user location (only mention if asked): {location_label} (lat {lat:.4f}, lon {lon:.4f})."
 
     WEATHER_CACHE[key] = (now, weather_text, badge)
     return weather_text, badge
+
+
+def strip_urls_for_action_reply(text: str) -> str:
+    text = MD_LINK_REGEX.sub(r"\1", text)
+    text = URL_REGEX.sub("", text)
+    text = re.sub(r"\s{2,}", " ", text).strip()
+    return text
 
 
 def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
@@ -247,8 +260,13 @@ def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
     kind = match.group(1).lower()
     target = match.group(2).strip()
 
+    # Keep action confirmations free of raw URLs/links in the chat box
+    cleaned_reply = strip_urls_for_action_reply(cleaned_reply)
+
     if kind == "url":
         if is_safe_url(target):
+            if not cleaned_reply:
+                cleaned_reply = "Opening that for you, sir."
             return cleaned_reply, {"kind": "url", "target": target, "ts": time.time()}
         return cleaned_reply, None
 
@@ -260,6 +278,16 @@ def extract_and_validate_action(reply: str) -> tuple[str, Optional[dict]]:
     )
     if not valid:
         return cleaned_reply, None
+
+    if not cleaned_reply:
+        label = target_lower.replace("_", " ").title()
+        if kind == "open":
+            cleaned_reply = f"Opening {label} for you, sir."
+        elif kind == "close":
+            cleaned_reply = f"Closing {label} for you, sir."
+        else:
+            cleaned_reply = "Right away, sir."
+
     return cleaned_reply, {"kind": kind, "target": target_lower, "ts": time.time()}
 
 
@@ -267,6 +295,7 @@ def clean_for_speech(text: str) -> str:
     text = re.sub(r"```[\s\S]*?```", " I've written the code on your screen. ", text)
     text = re.sub(r"[*_`#~>]+", "", text)
     text = re.sub(r"\[(.*?)\]\(.*?\)", r"\1", text)
+    text = URL_REGEX.sub("", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:900]
 
