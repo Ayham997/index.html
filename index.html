@@ -572,6 +572,15 @@
       "Right here, sir."
     ];
 
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[0,17],[17,18],[18,19],[19,20]
+    ];
+    const FINGERTIPS = new Set([4, 8, 12, 16, 20]);
+
     // ---------- DOM ----------
     const clockEl = document.getElementById("clock");
     const statusDot = document.getElementById("statusDot");
@@ -1166,7 +1175,7 @@
     }
     drawOrb();
 
-    // ---------- Holo Desk + Robust Smoothed Hand Gestures ----------
+    // ---------- Holo Desk + Wireframe Hand Skeleton + Smoothed Gestures ----------
     let holoStream = null;
     let mpHands = null;
     let holoRunning = false;
@@ -1200,7 +1209,6 @@
 
     function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
-    // Orientation-independent finger extension using wrist distance
     function isFingerOut(lm, tip, pip) {
       return dist(lm[tip], lm[0]) > dist(lm[pip], lm[0]) * 1.12;
     }
@@ -1215,7 +1223,6 @@
       const thumbUp = lm[4].y < lm[2].y - 0.04 && lm[4].y < lm[5].y - 0.015;
       const thumbDown = lm[4].y > lm[2].y + 0.04 && lm[4].y > lm[5].y + 0.015;
 
-      // Priority: thumbs up / thumbs down before fist or pinch
       if (allCurled && thumbDown) return "thumbs_down";
       if (allCurled && thumbUp) return "thumbs_up";
       if (allCurled) return "fist";
@@ -1308,9 +1315,7 @@
         return;
       }
       const need = GESTURE_HOLDS[name] || 500;
-      if (holdStart.name !== name) {
-        holdStart = { name, ts: now };
-      }
+      if (holdStart.name !== name) holdStart = { name, ts: now };
       const elapsed = now - holdStart.ts;
       const pct = Math.min(100, Math.round((elapsed / need) * 100));
       showGestureProgress(`${GESTURE_LABELS[name] || name} · ${pct}%`, pct);
@@ -1319,6 +1324,36 @@
         holdStart = { name: "", ts: 0 };
         executeGesture(name);
       }
+    }
+
+    function drawHandWireframe(ctx, lm, w, h) {
+      // Glowing connecting bones
+      ctx.save();
+      ctx.strokeStyle = "rgba(34, 211, 238, 0.85)";
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.shadowColor = "#22d3ee";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      for (const [a, b] of HAND_CONNECTIONS) {
+        const ax = (1 - lm[a].x) * w, ay = lm[a].y * h;
+        const bx = (1 - lm[b].x) * w, by = lm[b].y * h;
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+      }
+      ctx.stroke();
+
+      // Glowing joint & fingertip nodes
+      for (let i = 0; i < lm.length; i++) {
+        const x = (1 - lm[i].x) * w, y = lm[i].y * h;
+        const isTip = FINGERTIPS.has(i);
+        ctx.beginPath();
+        ctx.fillStyle = isTip ? "#ecfeff" : "#22d3ee";
+        ctx.shadowBlur = isTip ? 14 : 6;
+        ctx.arc(x, y, isTip ? 5 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     function onHandResults(results) {
@@ -1339,15 +1374,9 @@
 
       const lm = hands[0];
       const w = holoCanvas.width, h = holoCanvas.height;
-      ctx.fillStyle = "#67e8f9";
-      for (const pt of lm) {
-        ctx.beginPath();
-        ctx.arc((1 - pt.x) * w, pt.y * h, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawHandWireframe(ctx, lm, w, h);
 
       const raw = detectRawGesture(lm);
-      // Never let pinch hijack Fist / Thumbs Up / Thumbs Down
       const isClosedGesture = raw === "fist" || raw === "thumbs_up" || raw === "thumbs_down";
 
       const ix = (1 - lm[8].x) * w;
