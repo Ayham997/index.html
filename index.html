@@ -533,7 +533,7 @@
         <p>
           Wave → Greet<br/>
           Thumbs Down → Cancel<br/>
-          Thumbs Up → Confirm<br/>
+          Thumbs Up → Accept Order<br/>
           Peace Sign → Mic<br/>
           Open Palm → Silence<br/>
           Fist → Play / Pause<br/>
@@ -556,6 +556,9 @@
     let pcToken = localStorage.getItem("jarvis_pc_token") || "";
     let activeRequestId = 0;
 
+    // Tracks whether Jarvis is waiting for the user to confirm/accept an order or request
+    let pendingConfirm = false;
+
     // Single shared SpeechRecognition engine (prevents Wake + Mic collisions)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     let rec = null;
@@ -571,6 +574,7 @@
     let currentAudioUrl = null;
 
     const WAKE_RE = /\b(hey\s+jarvis|wake\s+up\s+jarvis|ok\s+jarvis|jarvis)\b/i;
+    const CONFIRM_PROMPT_RE = /\b(confirm|proceed|shall\s+i|should\s+i|would\s+you\s+like\s+me\s+to|do\s+you\s+want\s+me\s+to|go\s+ahead|approve|accept)\b/i;
     const WAKE_LINES = [
       "Welcome home, sir.",
       "At your service, sir.",
@@ -897,7 +901,6 @@
           r.start();
         } catch (err) {
           recStarting = false;
-          // Retry once if previous session was still winding down
           setTimeout(() => {
             if (recMode !== targetMode || isSpeaking) return;
             try { r.start(); } catch (_) { recMode = "idle"; }
@@ -926,6 +929,9 @@
       const clean = (text || "").trim();
       if (!clean) return;
       unlockAudio();
+
+      // Any new user message clears the previous pending confirmation
+      pendingConfirm = false;
 
       // Local Holo Desk voice commands
       const lower = clean.toLowerCase();
@@ -973,6 +979,13 @@
         const reply = data.reply || "Understood, sir.";
         history.push({ role: "model", text: reply });
         addBubble("jarvis", reply);
+
+        // Enable Thumbs Up confirmation ONLY when Jarvis is asking to accept/confirm something
+        pendingConfirm = reply.trim().endsWith("?") || CONFIRM_PROMPT_RE.test(reply);
+        if (pendingConfirm && holoOverlay.classList.contains("open")) {
+          setHoloLine("Thumbs Up to accept · Thumbs Down to cancel");
+        }
+
         await speak(reply);
       } catch (_) {
         if (reqId !== activeRequestId) return;
@@ -983,8 +996,16 @@
       }
     }
 
+    function acceptPendingOrder() {
+      if (!pendingConfirm) return;
+      pendingConfirm = false;
+      showHoloToast("Order Accepted");
+      handleUserMessage("Yes, confirmed. Proceed, sir.");
+    }
+
     function cancelCurrentTask() {
       activeRequestId++;
+      pendingConfirm = false;
       stopSpeaking();
       pauseMicForSpeaking();
       setStatus("Cancelled");
@@ -1089,6 +1110,7 @@
 
     clearBtn.addEventListener("click", () => {
       history = [];
+      pendingConfirm = false;
       chatBox.innerHTML = "";
       addBubble("jarvis", "Memory cleared, sir. Ready whenever you are.");
     });
@@ -1141,7 +1163,6 @@
       octx.arc(cx, cy, r, 0, Math.PI * 2);
       octx.stroke();
 
-      // Orbit ribbons
       const ribbonColors = ["rgba(56,189,248,0.7)", "rgba(236,72,153,0.65)", "rgba(251,146,60,0.65)"];
       for (let i = 0; i < 3; i++) {
         octx.save();
@@ -1186,7 +1207,6 @@
     let lastPinchClick = 0;
     let lastGestureTime = 0;
 
-    // Gesture timers / wave history
     let waveHistory = [];
     let holdStart = { name: "", ts: 0 };
 
@@ -1206,7 +1226,6 @@
       const thumbUp = lm[4].y < lm[3].y - 0.03 && lm[4].y < lm[2].y - 0.05;
       const thumbDown = lm[4].y > lm[3].y + 0.03 && lm[4].y > lm[2].y + 0.05;
 
-      // Wave (open palm swinging left-right)
       if (idx && mid && rng && pnk) {
         const now = Date.now();
         waveHistory.push({ x: lm[0].x, t: now });
@@ -1260,13 +1279,19 @@
       if (now - holdStart.ts < holds[name]) return;
 
       holdStart = { name: "", ts: 0 };
+
+      if (name === "thumbs_up") {
+        // Strictly ignore Thumbs Up unless an order/request is awaiting confirmation
+        if (!pendingConfirm) return;
+        lastGestureTime = now;
+        acceptPendingOrder();
+        return;
+      }
+
       lastGestureTime = now;
 
       if (name === "thumbs_down") {
         cancelCurrentTask();
-      } else if (name === "thumbs_up") {
-        showHoloToast("Confirmed");
-        speak("Very good, sir.");
       } else if (name === "peace") {
         triggerCommandMic();
       } else if (name === "open_palm") {
@@ -1297,7 +1322,6 @@
       }
 
       const lm = hands[0];
-      // Draw subtle cyan skeleton
       ctx.strokeStyle = "rgba(34,211,238,0.85)";
       ctx.fillStyle = "#67e8f9";
       ctx.lineWidth = 2;
@@ -1351,7 +1375,7 @@
 
     async function openHoloDesk() {
       holoOverlay.classList.add("open");
-      setHoloLine("Tap Mic or hold Peace Sign to speak");
+      setHoloLine(pendingConfirm ? "Thumbs Up to accept · Thumbs Down to cancel" : "Tap Mic or hold Peace Sign to speak");
       try {
         holoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
         holoVideo.srcObject = holoStream;
@@ -1394,7 +1418,6 @@
       }
     }
 
-    // Mouse/touch drag for Holo panels
     document.querySelectorAll(".holo-panel").forEach(panel => {
       panel.addEventListener("pointerdown", (e) => {
         if (e.target.closest("button")) return;
