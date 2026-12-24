@@ -176,22 +176,11 @@
     .msg-meta {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 12px;
       font-size: 0.72rem;
       color: var(--muted);
       margin-bottom: 4px;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-    }
-    .copy-btn {
-      background: transparent;
-      border: none;
-      color: var(--blue);
-      font-size: 0.7rem;
-      cursor: pointer;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
     }
     .composer {
       width: 100%;
@@ -548,29 +537,15 @@
       }
     }
 
-    function appendMessage(role, text, badge = "") {
+    function appendMessage(role, text) {
       const wrap = document.createElement("div");
       wrap.className = "msg " + role;
 
       const meta = document.createElement("div");
       meta.className = "msg-meta";
       const label = document.createElement("span");
-      label.textContent = role === "user" ? "You" : (badge ? "Jarvis · " + badge : "Jarvis");
+      label.textContent = role === "user" ? "You" : "Jarvis";
       meta.appendChild(label);
-
-      if (role === "model" && text && navigator.clipboard) {
-        const copy = document.createElement("button");
-        copy.type = "button";
-        copy.className = "copy-btn";
-        copy.textContent = "Copy";
-        copy.addEventListener("click", () => {
-          navigator.clipboard.writeText(text).then(() => {
-            copy.textContent = "Copied";
-            setTimeout(() => { copy.textContent = "Copy"; }, 1400);
-          }).catch(() => {});
-        });
-        meta.appendChild(copy);
-      }
 
       const body = document.createElement("div");
       body.textContent = text;
@@ -682,7 +657,7 @@
       const reqId = ++activeRequestId;
       isBusy = true;
       const line = pickWakeLine();
-      appendMessage("model", line, "Wake");
+      appendMessage("model", line);
       setState("speaking", "At your service", line);
 
       speakBrowserFallback(line, reqId, () => {
@@ -753,13 +728,8 @@
         if (!res.ok || data.error) throw new Error(data.error || "Request failed.");
 
         const reply = data.reply || "Done, sir.";
-        const badges = [];
-        if (data.weather_badge) badges.push(data.weather_badge);
-        if (data.used_search) badges.push("Web");
-        if (data.pc_action) badges.push("PC → " + data.pc_action.kind + " " + data.pc_action.target);
-
         pendingNode.remove();
-        appendMessage("model", reply, badges.join(" · "));
+        appendMessage("model", reply);
 
         conversationHistory.push({ role: "user", text: clean });
         conversationHistory.push({ role: "model", text: reply });
