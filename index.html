@@ -28,7 +28,6 @@
       gap: 10px;
     }
 
-    /* Top bar */
     .topbar {
       display: flex;
       align-items: center;
@@ -37,11 +36,7 @@
       flex-wrap: wrap;
       flex-shrink: 0;
     }
-    .brand {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-    }
+    .brand { display: flex; align-items: baseline; gap: 10px; }
     .brand-title {
       font-size: 18px;
       font-weight: 800;
@@ -50,11 +45,7 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .clock {
-      font-size: 12px;
-      color: #9ca3af;
-      letter-spacing: 0.04em;
-    }
+    .clock { font-size: 12px; color: #9ca3af; letter-spacing: 0.04em; }
 
     .status-pill {
       display: inline-flex;
@@ -79,12 +70,7 @@
     .dot.thinking { background: #fb923c; box-shadow: 0 0 12px #fb923c; animation: pulse 0.6s infinite; }
     @keyframes pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: 0.65; } }
 
-    .controls {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
+    .controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .pill-btn {
       background: rgba(255,255,255,0.04);
       border: 1px solid rgba(255,255,255,0.16);
@@ -102,7 +88,6 @@
     .pill-btn.on-cyan { border-color: #06b6d4; color: #cffafe; background: rgba(6,182,212,0.16); }
     .pill-btn.on-blue { border-color: #38bdf8; color: #e0f2fe; background: rgba(56,189,248,0.16); }
 
-    /* Orb */
     .orb-area {
       display: flex;
       flex-direction: column;
@@ -111,12 +96,7 @@
       flex-shrink: 0;
       padding: 2px 0;
     }
-    #orbCanvas {
-      width: 196px;
-      height: 196px;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
+    #orbCanvas { width: 196px; height: 196px; cursor: pointer; touch-action: manipulation; }
     .orb-hint {
       font-size: 10px;
       letter-spacing: 0.22em;
@@ -125,7 +105,6 @@
       text-transform: uppercase;
     }
 
-    /* Chat */
     .chat-box {
       flex: 1;
       min-height: 120px;
@@ -168,13 +147,7 @@
       text-transform: uppercase;
     }
 
-    /* Composer */
-    .composer {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-shrink: 0;
-    }
+    .composer { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
     .btn-mic, .btn-send {
       border-radius: 12px;
       border: 1px solid rgba(255,255,255,0.16);
@@ -184,10 +157,7 @@
       cursor: pointer;
       touch-action: manipulation;
     }
-    .btn-mic {
-      background: rgba(255,255,255,0.05);
-      color: #f3f4f6;
-    }
+    .btn-mic { background: rgba(255,255,255,0.05); color: #f3f4f6; }
     .btn-mic.active {
       border-color: #22d3ee;
       background: rgba(34,211,238,0.2);
@@ -212,7 +182,6 @@
     }
     #msgInput:focus { border-color: #38bdf8; }
 
-    /* PC Token Modal */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -248,7 +217,6 @@
     }
     .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
-    /* Holo Desk AR Overlay */
     #holoOverlay {
       display: none;
       position: fixed;
@@ -288,13 +256,7 @@
       z-index: 3;
     }
 
-    /* Interactive Holo HUD layer — always on top of video/canvas */
-    .holo-hud {
-      position: absolute;
-      inset: 0;
-      z-index: 20;
-      pointer-events: none;
-    }
+    .holo-hud { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
     .holo-topbar {
       position: absolute;
       top: 14px;
@@ -319,12 +281,7 @@
       text-transform: uppercase;
       backdrop-filter: blur(8px);
     }
-    .holo-controls {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      pointer-events: auto;
-    }
+    .holo-controls { display: flex; gap: 8px; flex-wrap: wrap; pointer-events: auto; }
     .holo-btn {
       pointer-events: auto;
       padding: 9px 15px;
@@ -351,7 +308,39 @@
       background: rgba(69, 10, 10, 0.6);
     }
 
-    /* Floating live transcript / mic feedback inside Holo Desk */
+    .holo-gesture-pill {
+      position: absolute;
+      bottom: 74px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(6, 28, 42, 0.8);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      color: #67e8f9;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      display: none;
+      pointer-events: none;
+      min-width: 180px;
+      text-align: center;
+    }
+    .holo-gesture-pill.show { display: block; }
+    .holo-gesture-bar {
+      height: 3px;
+      background: rgba(34,211,238,0.2);
+      border-radius: 99px;
+      margin-top: 4px;
+      overflow: hidden;
+    }
+    .holo-gesture-fill {
+      height: 100%;
+      width: 0%;
+      background: #22d3ee;
+      transition: width 0.06s linear;
+    }
+
     .holo-transcript {
       position: absolute;
       bottom: 24px;
@@ -377,7 +366,7 @@
       transform: translateX(-50%);
       padding: 8px 16px;
       border-radius: 999px;
-      background: rgba(14, 116, 144, 0.88);
+      background: rgba(14, 116, 144, 0.92);
       border: 1px solid #67e8f9;
       color: #fff;
       font-size: 13px;
@@ -388,7 +377,6 @@
     }
     .holo-toast.show { opacity: 1; }
 
-    /* Draggable glass panels */
     .holo-panel {
       position: absolute;
       width: 215px;
@@ -542,6 +530,11 @@
         </p>
       </div>
 
+      <div class="holo-gesture-pill" id="holoGesturePill">
+        <span id="holoGestureLabel">--</span>
+        <div class="holo-gesture-bar"><div class="holo-gesture-fill" id="holoGestureFill"></div></div>
+      </div>
+
       <div class="holo-transcript" id="holoTranscript">Tap Mic or hold Peace Sign to speak</div>
     </div>
   </div>
@@ -555,19 +548,15 @@
     let locCoords = null;
     let pcToken = localStorage.getItem("jarvis_pc_token") || "";
     let activeRequestId = 0;
-
-    // Tracks whether Jarvis is waiting for the user to confirm/accept an order or request
     let pendingConfirm = false;
 
-    // Single shared SpeechRecognition engine (prevents Wake + Mic collisions)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     let rec = null;
-    let recMode = "idle"; // "idle" | "command" | "wake"
+    let recMode = "idle";
     let recStarting = false;
     let handoffTimer = null;
     let isSpeaking = false;
 
-    // Persistent audio element for iOS/iPad unlock
     const audioEl = new Audio();
     audioEl.playsInline = true;
     let audioUnlocked = false;
@@ -613,6 +602,9 @@
     const holoToast = document.getElementById("holoToast");
     const holoTranscript = document.getElementById("holoTranscript");
     const holoCursor = document.getElementById("holoCursor");
+    const holoGesturePill = document.getElementById("holoGesturePill");
+    const holoGestureLabel = document.getElementById("holoGestureLabel");
+    const holoGestureFill = document.getElementById("holoGestureFill");
 
     // ---------- Clock ----------
     function updateClock() {
@@ -651,8 +643,16 @@
       showHoloToast._t = setTimeout(() => holoToast.classList.remove("show"), 2000);
     }
 
-    function setHoloLine(text) {
-      holoTranscript.textContent = text;
+    function setHoloLine(text) { holoTranscript.textContent = text; }
+
+    function showGestureProgress(label, pct) {
+      if (!label) {
+        holoGesturePill.classList.remove("show");
+        return;
+      }
+      holoGesturePill.classList.add("show");
+      holoGestureLabel.textContent = label;
+      holoGestureFill.style.width = Math.max(0, Math.min(100, pct)) + "%";
     }
 
     function addBubble(role, text) {
@@ -687,7 +687,7 @@
       holoWakeBtn.classList.toggle("active", useWake);
     }
 
-    // ---------- iOS / iPad Audio Unlock ----------
+    // ---------- Audio Unlock ----------
     function unlockAudio() {
       if (audioUnlocked) return;
       audioUnlocked = true;
@@ -763,9 +763,7 @@
             u.onend = resolve;
             u.onerror = resolve;
             window.speechSynthesis.speak(u);
-          } catch (_) {
-            resolve();
-          }
+          } catch (_) { resolve(); }
         });
       }
 
@@ -775,7 +773,7 @@
       else if (useWake) scheduleMic("wake", 350);
     }
 
-    // ---------- Single Shared Speech Engine ----------
+    // ---------- Shared Speech Engine ----------
     function ensureRec() {
       if (!SpeechRec) return null;
       if (rec) return rec;
@@ -814,9 +812,8 @@
             const after = spoken.replace(WAKE_RE, "").replace(/^[,.\s]+/, "").trim();
             recMode = "idle";
             try { rec.stop(); } catch (_) {}
-            if (after.length > 2) {
-              handleUserMessage(after);
-            } else {
+            if (after.length > 2) handleUserMessage(after);
+            else {
               const line = WAKE_LINES[Math.floor(Math.random() * WAKE_LINES.length)];
               speak(line, () => scheduleMic("command", 250));
             }
@@ -856,24 +853,20 @@
 
       rec.onend = () => {
         recStarting = false;
-        if (recMode === "wake" && useWake && !isSpeaking) {
-          scheduleMic("wake", 400);
-        } else if (recMode === "command") {
+        if (recMode === "wake" && useWake && !isSpeaking) scheduleMic("wake", 400);
+        else if (recMode === "command") {
           recMode = "idle";
           setStatus("Jarvis Online");
           if (useWake && !isSpeaking) scheduleMic("wake", 450);
         }
       };
-
       return rec;
     }
 
     function pauseMicForSpeaking() {
       clearTimeout(handoffTimer);
       recMode = "idle";
-      if (rec) {
-        try { rec.stop(); } catch (_) {}
-      }
+      if (rec) try { rec.stop(); } catch (_) {}
     }
 
     function scheduleMic(targetMode, delayMs = 280) {
@@ -887,9 +880,7 @@
 
       const oldMode = recMode;
       recMode = "idle";
-      if (rec && oldMode !== "idle") {
-        try { rec.stop(); } catch (_) {}
-      }
+      if (rec && oldMode !== "idle") try { rec.stop(); } catch (_) {}
 
       handoffTimer = setTimeout(() => {
         if (targetMode === "wake" && (!useWake || isSpeaking)) return;
@@ -897,13 +888,11 @@
         if (!r || recStarting) return;
         recMode = targetMode;
         recStarting = true;
-        try {
-          r.start();
-        } catch (err) {
+        try { r.start(); } catch (_) {
           recStarting = false;
           setTimeout(() => {
             if (recMode !== targetMode || isSpeaking) return;
-            try { r.start(); } catch (_) { recMode = "idle"; }
+            try { r.start(); } catch (__) { recMode = "idle"; }
           }, 350);
         }
       }, delayMs);
@@ -929,11 +918,8 @@
       const clean = (text || "").trim();
       if (!clean) return;
       unlockAudio();
-
-      // Any new user message clears the previous pending confirmation
       pendingConfirm = false;
 
-      // Local Holo Desk voice commands
       const lower = clean.toLowerCase();
       if (/\b(activate|open|start|enter)\s+(holo\s*desk|hollow\s*desk)\b/i.test(lower)) {
         addBubble("user", clean);
@@ -980,12 +966,10 @@
         history.push({ role: "model", text: reply });
         addBubble("jarvis", reply);
 
-        // Enable Thumbs Up confirmation ONLY when Jarvis is asking to accept/confirm something
         pendingConfirm = reply.trim().endsWith("?") || CONFIRM_PROMPT_RE.test(reply);
         if (pendingConfirm && holoOverlay.classList.contains("open")) {
           setHoloLine("Thumbs Up to accept · Thumbs Down to cancel");
         }
-
         await speak(reply);
       } catch (_) {
         if (reqId !== activeRequestId) return;
@@ -1020,18 +1004,9 @@
     micBtn.addEventListener("click", triggerCommandMic);
     document.getElementById("orbCanvas").addEventListener("click", triggerCommandMic);
 
-    holoMicBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      triggerCommandMic();
-    });
-    holoExitBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      closeHoloDesk();
-    });
-    holoWakeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleWake();
-    });
+    holoMicBtn.addEventListener("click", (e) => { e.stopPropagation(); triggerCommandMic(); });
+    holoExitBtn.addEventListener("click", (e) => { e.stopPropagation(); closeHoloDesk(); });
+    holoWakeBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleWake(); });
 
     document.querySelectorAll(".holo-app-btn").forEach(btn => {
       btn.addEventListener("click", (e) => {
@@ -1115,12 +1090,8 @@
       addBubble("jarvis", "Memory cleared, sir. Ready whenever you are.");
     });
 
-    holoBtn.addEventListener("click", () => {
-      unlockAudio();
-      openHoloDesk();
-    });
+    holoBtn.addEventListener("click", () => { unlockAudio(); openHoloDesk(); });
 
-    // ---------- Initial Greeting ----------
     addBubble("jarvis", "At your service, sir. How may I assist you today?");
 
     // ---------- 60 FPS 3D Orb ----------
@@ -1145,8 +1116,7 @@
       const cx = w / 2, cy = h / 2, r = 132;
       octx.clearRect(0, 0, w, h);
 
-      const speed = isSpeaking ? 0.032 : (recMode === "command" ? 0.025 : 0.011);
-      orbAngle += speed;
+      orbAngle += isSpeaking ? 0.032 : (recMode === "command" ? 0.025 : 0.011);
 
       const ringGrad = octx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.18);
       ringGrad.addColorStop(0, "rgba(56,189,248,0.12)");
@@ -1185,12 +1155,10 @@
         const y2 = p.y * cosX - z1 * sinX;
         const z2 = p.y * sinX + z1 * cosX;
         const scale = 0.72 + (z2 + 1) * 0.28;
-        const px = cx + x1 * r * 0.92;
-        const py = cy + y2 * r * 0.92;
         octx.globalAlpha = Math.max(0.25, Math.min(1, (z2 + 1.2) / 2.2));
         octx.fillStyle = p.color;
         octx.beginPath();
-        octx.arc(px, py, p.size * scale * 1.4, 0, Math.PI * 2);
+        octx.arc(cx + x1 * r * 0.92, cy + y2 * r * 0.92, p.size * scale * 1.4, 0, Math.PI * 2);
         octx.fill();
       }
       octx.globalAlpha = 1;
@@ -1198,7 +1166,7 @@
     }
     drawOrb();
 
-    // ---------- Holo Desk + MediaPipe Hands (7 Gestures) ----------
+    // ---------- Holo Desk + Robust Smoothed Hand Gestures ----------
     let holoStream = null;
     let mpHands = null;
     let holoRunning = false;
@@ -1208,89 +1176,106 @@
     let lastGestureTime = 0;
 
     let waveHistory = [];
+    let recentGestures = [];
     let holdStart = { name: "", ts: 0 };
 
-    function dist(a, b) {
-      return Math.hypot(a.x - b.x, a.y - b.y);
+    const GESTURE_LABELS = {
+      wave: "WAVE · GREET",
+      thumbs_down: "THUMBS DOWN · CANCEL",
+      thumbs_up: "THUMBS UP · ACCEPT ORDER",
+      peace: "PEACE · MIC",
+      open_palm: "OPEN PALM · SILENCE",
+      fist: "FIST · PLAY / PAUSE",
+      three_fingers: "3 FINGERS · EXIT"
+    };
+
+    const GESTURE_HOLDS = {
+      thumbs_down: 500,
+      thumbs_up: 500,
+      peace: 450,
+      open_palm: 650,
+      fist: 600,
+      three_fingers: 600
+    };
+
+    function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+    // Orientation-independent finger extension using wrist distance
+    function isFingerOut(lm, tip, pip) {
+      return dist(lm[tip], lm[0]) > dist(lm[pip], lm[0]) * 1.12;
     }
 
-    function isExtended(lm, tip, pip) {
-      return lm[tip].y < lm[pip].y - 0.025;
-    }
+    function detectRawGesture(lm) {
+      const idx = isFingerOut(lm, 8, 6);
+      const mid = isFingerOut(lm, 12, 10);
+      const rng = isFingerOut(lm, 16, 14);
+      const pnk = isFingerOut(lm, 20, 18);
 
-    function detectGesture(lm) {
-      const idx = isExtended(lm, 8, 6);
-      const mid = isExtended(lm, 12, 10);
-      const rng = isExtended(lm, 16, 14);
-      const pnk = isExtended(lm, 20, 18);
-      const thumbUp = lm[4].y < lm[3].y - 0.03 && lm[4].y < lm[2].y - 0.05;
-      const thumbDown = lm[4].y > lm[3].y + 0.03 && lm[4].y > lm[2].y + 0.05;
+      const allCurled = !idx && !mid && !rng && !pnk;
+      const thumbUp = lm[4].y < lm[2].y - 0.04 && lm[4].y < lm[5].y - 0.015;
+      const thumbDown = lm[4].y > lm[2].y + 0.04 && lm[4].y > lm[5].y + 0.015;
+
+      // Priority: thumbs up / thumbs down before fist or pinch
+      if (allCurled && thumbDown) return "thumbs_down";
+      if (allCurled && thumbUp) return "thumbs_up";
+      if (allCurled) return "fist";
+
+      if (idx && mid && !rng && !pnk) return "peace";
+      if (idx && mid && rng && !pnk) return "three_fingers";
 
       if (idx && mid && rng && pnk) {
         const now = Date.now();
         waveHistory.push({ x: lm[0].x, t: now });
         waveHistory = waveHistory.filter(pt => now - pt.t < 900);
-        if (waveHistory.length >= 6) {
+        if (waveHistory.length >= 5) {
           const xs = waveHistory.map(p => p.x);
-          const span = Math.max(...xs) - Math.min(...xs);
-          if (span > 0.16) {
+          if (Math.max(...xs) - Math.min(...xs) > 0.14) {
             waveHistory = [];
             return "wave";
           }
         }
         return "open_palm";
       }
-
-      if (thumbDown && !idx && !mid && !rng && !pnk) return "thumbs_down";
-      if (thumbUp && !idx && !mid && !rng && !pnk) return "thumbs_up";
-      if (idx && mid && !rng && !pnk) return "peace";
-      if (idx && mid && rng && !pnk) return "three_fingers";
-      if (!idx && !mid && !rng && !pnk && !thumbUp && !thumbDown) return "fist";
       return "";
     }
 
-    function handleGesture(name) {
+    function smoothGesture(raw) {
+      recentGestures.push(raw);
+      if (recentGestures.length > 6) recentGestures.shift();
+      const counts = {};
+      for (const g of recentGestures) {
+        if (!g) continue;
+        counts[g] = (counts[g] || 0) + 1;
+      }
+      let best = "", bestCount = 0;
+      for (const [k, v] of Object.entries(counts)) {
+        if (v > bestCount) { best = k; bestCount = v; }
+      }
+      return bestCount >= 3 ? best : "";
+    }
+
+    function executeGesture(name) {
       const now = Date.now();
-      if (now - lastGestureTime < 1400) return;
-
-      if (name === "wave") {
-        lastGestureTime = now;
-        showHoloToast("Wave · Greeting");
-        speak("Hello, sir. Good to see you.");
-        return;
-      }
-
-      const holds = {
-        thumbs_down: 600,
-        thumbs_up: 600,
-        peace: 550,
-        open_palm: 900,
-        fist: 800,
-        three_fingers: 750
-      };
-      if (!holds[name]) {
-        holdStart = { name: "", ts: 0 };
-        return;
-      }
-      if (holdStart.name !== name) {
-        holdStart = { name, ts: now };
-        return;
-      }
-      if (now - holdStart.ts < holds[name]) return;
-
-      holdStart = { name: "", ts: 0 };
+      if (now - lastGestureTime < 1200) return;
 
       if (name === "thumbs_up") {
-        // Strictly ignore Thumbs Up unless an order/request is awaiting confirmation
-        if (!pendingConfirm) return;
+        if (!pendingConfirm) {
+          showGestureProgress("THUMBS UP · NO ORDER WAITING", 100);
+          return;
+        }
         lastGestureTime = now;
+        showGestureProgress("", 0);
         acceptPendingOrder();
         return;
       }
 
       lastGestureTime = now;
+      showGestureProgress("", 0);
 
-      if (name === "thumbs_down") {
+      if (name === "wave") {
+        showHoloToast("Wave · Greeting");
+        speak("Hello, sir. Good to see you.");
+      } else if (name === "thumbs_down") {
         cancelCurrentTask();
       } else if (name === "peace") {
         triggerCommandMic();
@@ -1307,6 +1292,35 @@
       }
     }
 
+    function handleSmoothedGesture(name) {
+      const now = Date.now();
+      if (now - lastGestureTime < 1200) {
+        showGestureProgress("", 0);
+        return;
+      }
+      if (!name) {
+        holdStart = { name: "", ts: 0 };
+        showGestureProgress("", 0);
+        return;
+      }
+      if (name === "wave") {
+        executeGesture("wave");
+        return;
+      }
+      const need = GESTURE_HOLDS[name] || 500;
+      if (holdStart.name !== name) {
+        holdStart = { name, ts: now };
+      }
+      const elapsed = now - holdStart.ts;
+      const pct = Math.min(100, Math.round((elapsed / need) * 100));
+      showGestureProgress(`${GESTURE_LABELS[name] || name} · ${pct}%`, pct);
+
+      if (elapsed >= need) {
+        holdStart = { name: "", ts: 0 };
+        executeGesture(name);
+      }
+    }
+
     function onHandResults(results) {
       const ctx = holoCanvas.getContext("2d");
       holoCanvas.width = holoCanvas.clientWidth;
@@ -1318,30 +1332,36 @@
         holoCursor.style.display = "none";
         draggedPanel = null;
         holdStart = { name: "", ts: 0 };
+        recentGestures = [];
+        showGestureProgress("", 0);
         return;
       }
 
       const lm = hands[0];
-      ctx.strokeStyle = "rgba(34,211,238,0.85)";
-      ctx.fillStyle = "#67e8f9";
-      ctx.lineWidth = 2;
       const w = holoCanvas.width, h = holoCanvas.height;
+      ctx.fillStyle = "#67e8f9";
       for (const pt of lm) {
         ctx.beginPath();
         ctx.arc((1 - pt.x) * w, pt.y * h, 3.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
+      const raw = detectRawGesture(lm);
+      // Never let pinch hijack Fist / Thumbs Up / Thumbs Down
+      const isClosedGesture = raw === "fist" || raw === "thumbs_up" || raw === "thumbs_down";
+
       const ix = (1 - lm[8].x) * w;
       const iy = lm[8].y * h;
-      const pinching = dist(lm[4], lm[8]) < 0.055;
+      const midOut = isFingerOut(lm, 12, 10);
+      const pinching = !isClosedGesture && dist(lm[4], lm[8]) < 0.055 && (midOut || draggedPanel);
 
       holoCursor.style.display = "block";
       holoCursor.style.left = ix + "px";
       holoCursor.style.top = iy + "px";
-      holoCursor.classList.toggle("pinching", pinching);
+      holoCursor.classList.toggle("pinching", Boolean(pinching));
 
       if (pinching) {
+        showGestureProgress("PINCH · DRAG / CLICK", 100);
         const now = Date.now();
         if (!draggedPanel) {
           const el = document.elementFromPoint(ix, iy);
@@ -1369,8 +1389,8 @@
         draggedPanel = null;
       }
 
-      const g = detectGesture(lm);
-      if (g) handleGesture(g);
+      const smoothed = raw === "wave" ? "wave" : smoothGesture(raw);
+      handleSmoothedGesture(smoothed);
     }
 
     async function openHoloDesk() {
@@ -1412,6 +1432,7 @@
       holoRunning = false;
       holoOverlay.classList.remove("open");
       holoCursor.style.display = "none";
+      showGestureProgress("", 0);
       if (holoStream) {
         holoStream.getTracks().forEach(t => t.stop());
         holoStream = null;
