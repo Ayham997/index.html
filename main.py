@@ -335,8 +335,15 @@ async def pc_next_endpoint(
     if not verify_token(x_pc_token):
         raise HTTPException(status_code=401, detail="Invalid PC token.")
     if not pc_queue:
-        return {"command": None}
-    return {"command": pc_queue.popleft()}
+        return {"action": None, "command": None}
+    item = pc_queue.popleft()
+    return {
+        "action": item,
+        "command": item,
+        "id": item["id"],
+        "kind": item["kind"],
+        "target": item["target"],
+    }
 
 
 @app.post("/api/pc/upload")
