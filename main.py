@@ -6,11 +6,12 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import uuid
 from collections import deque
 from typing import Any, Dict, List, Optional
 
 import edge_tts
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from google import genai
 from google.genai import types
@@ -33,6 +34,12 @@ WEATHER_CACHE_TTL = 120
 _weather_cache: Dict[str, Any] = {"ts": 0.0, "key": "", "summary": ""}
 
 _pc_queue: deque = deque(maxlen=50)
+
+# Temporary shared PC -> iPad/device files (last 5, max 20 MB each)
+SHARED_DIR = "/tmp/jarvis_shared"
+os.makedirs(SHARED_DIR, exist_ok=True)
+_shared_files: deque = deque(maxlen=5)
+MAX_SHARED_BYTES = 20 * 1024 * 1024
 
 ACTION_REGEX = re.compile(
     r"\[\[\s*ACTION\s*:\s*([a-zA-Z_]+)\s*:\s*([^\]]+?)\s*\]\]", re.IGNORECASE
@@ -63,18 +70,18 @@ Never mention any science fair, exhibition, or school project.
 
 PRIVACY & CHAT CLEANLINESS:
 - You may receive the user's background location/weather below. Do NOT mention their city, location, or weather unless they explicitly ask about it.
-- When executing a PC or website action, reply with ONLY a short natural confirmation such as "Opening Discord for you, sir." or "Locking your PC now, sir."
+- When executing a PC, website, or file-transfer action, reply with ONLY a short natural confirmation such as "Opening Discord for you, sir." or "Sending that file to your device now, sir."
 - NEVER include URLs, hyperlinks, or raw [[ACTION:...]] text in your spoken/chat message—put action tags at the very end so the server strips them automatically.
 
 PC CONTROL PROTOCOL (use ONLY when the user wants you to act on their PC):
 Append one or more exact tags at the very end of your reply:
 - Open ANY installed app: [[ACTION:open:<app_name>]]
-  Examples: [[ACTION:open:discord]], [[ACTION:open:chrome]], [[ACTION:open:spotify]], [[ACTION:open:unturned]], [[ACTION:open:steam]], [[ACTION:open:roblox]], [[ACTION:open:tlauncher]], [[ACTION:open:claude]], [[ACTION:open:edge]], [[ACTION:open:whatsapp]], [[ACTION:open:notepad]], [[ACTION:open:calculator]], [[ACTION:open:store]], [[ACTION:open:explorer]]
 - Close an app: [[ACTION:close:<app_name>]]
 - Open a website / search: [[ACTION:url:https://...]]
-  Example: [[ACTION:url:https://www.youtube.com/results?search_query=lofi+beats]]
 - Open a folder: [[ACTION:folder:<folder_name>]]
   Allowed: desktop, documents, downloads, pictures, music, videos, home, recycle_bin
+- Send a file from PC folders to the user's iPad/device: [[ACTION:send_file:<filename_or_keywords>]]
+  Example: [[ACTION:send_file:resume.pdf]] or [[ACTION:send_file:screenshot]]
 - System / media / window action: [[ACTION:system:<command>]]
   Allowed: volume_up, volume_down, mute, play_pause, next_track, prev_track, show_desktop, switch_window, close_window, maximize, minimize, fullscreen, screenshot, snip, lock_pc, sleep, task_manager, settings, control_panel, clipboard_copy, clipboard_paste, undo, select_all, enter, escape, space
 
@@ -100,6 +107,15 @@ def is_safe_url(url: str) -> bool:
 
 def is_safe_app_name(name: str) -> bool:
     return bool(re.match(r"^[a-zA-Z0-9 _\-\.]{1,48}$", name.strip()))
+
+
+def is_safe_file_query(name: str) -> bool:
+    q = name.strip()
+    if not q or len(q) > 80:
+        return False
+    if ".." in q or "/" in q or "\\" in q:
+        return False
+    return bool(re.match(r"^[a-zA-Z0-9 _\-\.\(\)]+$", q))
 
 
 def token_matches(provided: str) -> bool:
@@ -166,6 +182,8 @@ def extract_and_validate_actions(raw_text: str):
             actions.append({"kind": "url", "target": target})
         elif kind == "folder" and target.lower() in ALLOWED_FOLDERS:
             actions.append({"kind": "folder", "target": target.lower()})
+        elif kind == "send_file" and is_safe_file_query(target):
+            actions.append({"kind": "send_file", "target": target})
         elif kind == "system" and target.lower() in ALLOWED_SYSTEM:
             actions.append({"kind": "system", "target": target.lower()})
 
@@ -179,6 +197,8 @@ def extract_and_validate_actions(raw_text: str):
             clean_text = f"Closing {first['target'].title()} now, sir."
         elif first["kind"] == "folder":
             clean_text = f"Opening your {first['target'].replace('_', ' ')} folder, sir."
+        elif first["kind"] == "send_file":
+            clean_text = f"Searching for {first['target']} and sending it over now, sir."
         else:
             clean_text = "Right away, sir."
     return clean_text, actions
@@ -215,6 +235,65 @@ async def pc_next(x_pc_token: str = Header(default="")):
     if _pc_queue:
         return {"action": _pc_queue.popleft()}
     return {"action": None}
+
+
+@app.post("/api/pc/upload")
+async def pc_upload(file: UploadFile = File(...), x_pc_token: str = Header(default="")):
+    if not token_matches(x_pc_token):
+        raise HTTPException(status_code=401, detail="Invalid PC token")
+    data = await file.read()
+    if len(data) > MAX_SHARED_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 20 MB limit")
+
+    safe_name = os.path.basename(file.filename or "file").strip() or "file"
+    fid = uuid.uuid4().hex
+    path = os.path.join(SHARED_DIR, fid)
+    with open(path, "wb") as f:
+        f.write(data)
+
+    # Remove oldest file from disk when rolling over
+    if len(_shared_files) == _shared_files.maxlen:
+        old = _shared_files[0]
+        try:
+            if os.path.exists(old["path"]):
+                os.remove(old["path"])
+        except Exception:
+            pass
+
+    entry = {
+        "id": fid,
+        "name": safe_name,
+        "size": len(data),
+        "ts": time.time(),
+        "path": path,
+    }
+    _shared_files.append(entry)
+    return {"status": "ok", "id": fid, "name": safe_name, "size": len(data)}
+
+
+@app.get("/api/files/list")
+async def files_list(x_pc_token: str = Header(default="")):
+    if not token_matches(x_pc_token):
+        raise HTTPException(status_code=401, detail="Invalid PC token")
+    items = [
+        {"id": f["id"], "name": f["name"], "size": f["size"], "ts": f["ts"]}
+        for f in reversed(_shared_files)
+    ]
+    return {"files": items}
+
+
+@app.get("/api/files/download/{file_id}")
+async def files_download(
+    file_id: str,
+    x_pc_token: str = Header(default=""),
+    token: str = Query(default=""),
+):
+    if not token_matches(x_pc_token or token):
+        raise HTTPException(status_code=401, detail="Invalid PC token")
+    for f in _shared_files:
+        if f["id"] == file_id and os.path.exists(f["path"]):
+            return FileResponse(f["path"], filename=f["name"])
+    raise HTTPException(status_code=404, detail="File not found or expired")
 
 
 @app.post("/api/chat")
