@@ -35,7 +35,6 @@ _weather_cache: Dict[str, Any] = {"ts": 0.0, "key": "", "summary": ""}
 
 _pc_queue: deque = deque(maxlen=50)
 
-# Temporary shared PC -> iPad/device files (last 5, max 20 MB each)
 SHARED_DIR = "/tmp/jarvis_shared"
 os.makedirs(SHARED_DIR, exist_ok=True)
 _shared_files: deque = deque(maxlen=5)
@@ -81,7 +80,6 @@ Append one or more exact tags at the very end of your reply:
 - Open a folder: [[ACTION:folder:<folder_name>]]
   Allowed: desktop, documents, downloads, pictures, music, videos, home, recycle_bin
 - Send a file from PC folders to the user's iPad/device: [[ACTION:send_file:<filename_or_keywords>]]
-  Example: [[ACTION:send_file:resume.pdf]] or [[ACTION:send_file:screenshot]]
 - System / media / window action: [[ACTION:system:<command>]]
   Allowed: volume_up, volume_down, mute, play_pause, next_track, prev_track, show_desktop, switch_window, close_window, maximize, minimize, fullscreen, screenshot, snip, lock_pc, sleep, task_manager, settings, control_panel, clipboard_copy, clipboard_paste, undo, select_all, enter, escape, space
 
@@ -122,6 +120,24 @@ def token_matches(provided: str) -> bool:
     if not PC_SECRET_TOKEN or not provided:
         return False
     return hmac.compare_digest(provided.strip(), PC_SECRET_TOKEN)
+
+
+def validate_single_action(kind: str, target: str) -> Optional[Dict[str, str]]:
+    k = (kind or "").strip().lower()
+    t = (target or "").strip()
+    if k == "open" and is_safe_app_name(t):
+        return {"kind": "open", "target": t.lower()}
+    if k == "close" and is_safe_app_name(t):
+        return {"kind": "close", "target": t.lower()}
+    if k == "url" and is_safe_url(t):
+        return {"kind": "url", "target": t}
+    if k == "folder" and t.lower() in ALLOWED_FOLDERS:
+        return {"kind": "folder", "target": t.lower()}
+    if k == "send_file" and is_safe_file_query(t):
+        return {"kind": "send_file", "target": t}
+    if k == "system" and t.lower() in ALLOWED_SYSTEM:
+        return {"kind": "system", "target": t.lower()}
+    return None
 
 
 def fetch_weather_summary(lat: float, lon: float) -> str:
@@ -172,20 +188,9 @@ def strip_urls_for_action_reply(text: str, has_action: bool) -> str:
 def extract_and_validate_actions(raw_text: str):
     actions = []
     for match in ACTION_REGEX.finditer(raw_text):
-        kind = match.group(1).strip().lower()
-        target = match.group(2).strip()
-        if kind == "open" and is_safe_app_name(target):
-            actions.append({"kind": "open", "target": target.lower()})
-        elif kind == "close" and is_safe_app_name(target):
-            actions.append({"kind": "close", "target": target.lower()})
-        elif kind == "url" and is_safe_url(target):
-            actions.append({"kind": "url", "target": target})
-        elif kind == "folder" and target.lower() in ALLOWED_FOLDERS:
-            actions.append({"kind": "folder", "target": target.lower()})
-        elif kind == "send_file" and is_safe_file_query(target):
-            actions.append({"kind": "send_file", "target": target})
-        elif kind == "system" and target.lower() in ALLOWED_SYSTEM:
-            actions.append({"kind": "system", "target": target.lower()})
+        act = validate_single_action(match.group(1), match.group(2))
+        if act:
+            actions.append(act)
 
     clean_text = ACTION_REGEX.sub("", raw_text).strip()
     clean_text = strip_urls_for_action_reply(clean_text, bool(actions))
@@ -213,6 +218,12 @@ class ChatRequest(BaseModel):
     pc_token: Optional[str] = None
 
 
+class DirectPCRequest(BaseModel):
+    kind: str
+    target: str
+    pc_token: Optional[str] = None
+
+
 class TTSRequest(BaseModel):
     text: str
 
@@ -237,6 +248,18 @@ async def pc_next(x_pc_token: str = Header(default="")):
     return {"action": None}
 
 
+@app.post("/api/pc/run")
+async def pc_run(req: DirectPCRequest, x_pc_token: str = Header(default="")):
+    provided = x_pc_token or (req.pc_token or "")
+    if not token_matches(provided):
+        raise HTTPException(status_code=401, detail="Invalid PC token")
+    act = validate_single_action(req.kind, req.target)
+    if not act:
+        raise HTTPException(status_code=400, detail="Invalid PC action")
+    _pc_queue.append(act)
+    return {"status": "queued", "action": act}
+
+
 @app.post("/api/pc/upload")
 async def pc_upload(file: UploadFile = File(...), x_pc_token: str = Header(default="")):
     if not token_matches(x_pc_token):
@@ -251,7 +274,6 @@ async def pc_upload(file: UploadFile = File(...), x_pc_token: str = Header(defau
     with open(path, "wb") as f:
         f.write(data)
 
-    # Remove oldest file from disk when rolling over
     if len(_shared_files) == _shared_files.maxlen:
         old = _shared_files[0]
         try:
