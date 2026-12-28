@@ -146,6 +146,17 @@
       margin-bottom: 4px;
       text-transform: uppercase;
     }
+    .dl-btn {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #06b6d4, #3b82f6);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 13px;
+    }
 
     .composer { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
     .btn-mic, .btn-send {
@@ -294,8 +305,14 @@
       cursor: pointer;
       backdrop-filter: blur(8px);
       touch-action: manipulation;
+      transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
     }
-    .holo-btn:hover { background: rgba(34, 211, 238, 0.25); }
+    .holo-btn:hover, .holo-btn.holo-hover {
+      background: rgba(34, 211, 238, 0.34);
+      border-color: #ecfeff;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.75);
+      transform: scale(1.06);
+    }
     .holo-btn.active {
       background: rgba(34, 211, 238, 0.35);
       border-color: #67e8f9;
@@ -379,7 +396,9 @@
 
     .holo-panel {
       position: absolute;
-      width: 215px;
+      width: 240px;
+      max-height: calc(100dvh - 180px);
+      overflow-y: auto;
       padding: 12px 14px;
       border-radius: 14px;
       background: rgba(6, 26, 40, 0.66);
@@ -399,39 +418,54 @@
       text-transform: uppercase;
     }
     .holo-panel p { font-size: 12px; color: #bae6fd; line-height: 1.5; }
-    .holo-app-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .holo-app-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
     .holo-app-btn {
-      padding: 7px 6px;
-      border-radius: 8px;
+      padding: 9px 6px;
+      border-radius: 10px;
       border: 1px solid rgba(34,211,238,0.45);
       background: rgba(34,211,238,0.12);
       color: #ecfeff;
-      font-size: 11px;
+      font-size: 11.5px;
+      font-weight: 600;
       cursor: pointer;
       touch-action: manipulation;
+      transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
     }
-    .holo-app-btn:hover { background: rgba(34,211,238,0.28); }
+    .holo-app-btn:hover, .holo-app-btn.holo-hover {
+      background: rgba(34,211,238,0.4);
+      border-color: #ecfeff;
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.8);
+      transform: scale(1.05);
+    }
+    .holo-app-btn.holo-flash, .holo-btn.holo-flash {
+      background: rgba(236, 254, 255, 0.9) !important;
+      color: #042f2e !important;
+      transform: scale(0.95) !important;
+    }
+
     #holoCursor {
       position: absolute;
-      width: 20px;
-      height: 20px;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
       border: 2px solid #22d3ee;
-      background: rgba(34,211,238,0.22);
+      background: rgba(34,211,238,0.2);
       transform: translate(-50%, -50%);
       pointer-events: none;
       display: none;
       z-index: 40;
-      box-shadow: 0 0 14px #22d3ee;
+      transition: transform 0.06s linear, background 0.08s ease;
     }
     #holoCursor.pinching {
-      background: rgba(34,211,238,0.85);
-      transform: translate(-50%, -50%) scale(0.75);
+      background: rgba(34,211,238,0.92);
+      border-color: #ecfeff;
+      transform: translate(-50%, -50%) scale(0.68);
     }
 
     @media (max-width: 640px) {
       #orbCanvas { width: 152px; height: 152px; }
-      .holo-panel { width: 175px; padding: 10px; }
+      .holo-panel { width: 186px; padding: 10px; }
     }
   </style>
 </head>
@@ -509,10 +543,24 @@
         <div class="holo-app-grid">
           <button class="holo-app-btn" data-cmd="Open Discord">Discord</button>
           <button class="holo-app-btn" data-cmd="Open Chrome">Chrome</button>
+          <button class="holo-app-btn" data-cmd="Open Edge">Edge</button>
+          <button class="holo-app-btn" data-cmd="Open WhatsApp">WhatsApp</button>
           <button class="holo-app-btn" data-cmd="Open Spotify">Spotify</button>
           <button class="holo-app-btn" data-cmd="Open Steam">Steam</button>
+          <button class="holo-app-btn" data-cmd="Open Roblox">Roblox</button>
+          <button class="holo-app-btn" data-cmd="Open Unturned">Unturned</button>
+          <button class="holo-app-btn" data-cmd="Open TLauncher">TLauncher</button>
+          <button class="holo-app-btn" data-cmd="Open Claude">Claude</button>
+          <button class="holo-app-btn" data-cmd="Open VS Code">VS Code</button>
+          <button class="holo-app-btn" data-cmd="Open Notepad">Notepad</button>
           <button class="holo-app-btn" data-cmd="Open Downloads">Downloads</button>
+          <button class="holo-app-btn" data-cmd="Open Documents">Documents</button>
+          <button class="holo-app-btn" data-cmd="Open Desktop">Desktop</button>
           <button class="holo-app-btn" data-cmd="Take a screenshot">Screenshot</button>
+          <button class="holo-app-btn" data-cmd="Play pause media">Play / Pause</button>
+          <button class="holo-app-btn" data-cmd="Mute volume">Mute</button>
+          <button class="holo-app-btn" data-cmd="Show desktop">Show Desktop</button>
+          <button class="holo-app-btn" data-cmd="Lock my PC">Lock PC</button>
         </div>
       </div>
 
@@ -526,7 +574,7 @@
           Open Palm → Silence<br/>
           Fist → Play / Pause<br/>
           3 Fingers → Exit<br/>
-          Pinch → Drag / Click
+          Pinch → Select / Drag
         </p>
       </div>
 
@@ -535,7 +583,7 @@
         <div class="holo-gesture-bar"><div class="holo-gesture-fill" id="holoGestureFill"></div></div>
       </div>
 
-      <div class="holo-transcript" id="holoTranscript">Tap Mic or hold Peace Sign to speak</div>
+      <div class="holo-transcript" id="holoTranscript">Point at a button and pinch to select</div>
     </div>
   </div>
 
@@ -549,6 +597,7 @@
     let pcToken = localStorage.getItem("jarvis_pc_token") || "";
     let activeRequestId = 0;
     let pendingConfirm = false;
+    let seenFileIds = new Set();
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     let rec = null;
@@ -640,7 +689,7 @@
       holoToast.textContent = text;
       holoToast.classList.add("show");
       clearTimeout(showHoloToast._t);
-      showHoloToast._t = setTimeout(() => holoToast.classList.remove("show"), 2000);
+      showHoloToast._t = setTimeout(() => holoToast.classList.remove("show"), 2200);
     }
 
     function setHoloLine(text) { holoTranscript.textContent = text; }
@@ -668,6 +717,54 @@
       chatBox.appendChild(div);
       chatBox.scrollTop = chatBox.scrollHeight;
     }
+
+    function addFileBubble(file) {
+      const div = document.createElement("div");
+      div.className = "msg jarvis";
+      const label = document.createElement("div");
+      label.className = "msg-label";
+      label.textContent = "JARVIS";
+      const body = document.createElement("div");
+      const kb = Math.max(1, Math.round((file.size || 0) / 1024));
+      body.textContent = `File ready: ${file.name} (${kb} KB)`;
+      const link = document.createElement("a");
+      link.className = "dl-btn";
+      link.href = `/api/files/download/${encodeURIComponent(file.id)}?token=${encodeURIComponent(pcToken)}`;
+      link.download = file.name;
+      link.textContent = `Download ${file.name}`;
+      div.appendChild(label);
+      div.appendChild(body);
+      div.appendChild(link);
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    // Poll for newly sent PC files when PC On
+    async function pollSharedFiles() {
+      if (!pcToken) return;
+      try {
+        const res = await fetch("/api/files/list", { headers: { "X-PC-Token": pcToken } });
+        if (!res.ok) return;
+        const data = await res.json();
+        const files = (data.files || []).reverse();
+        if (seenFileIds.size === 0 && files.length && !pollSharedFiles._init) {
+          // Mark existing old files so refresh doesn't spam old bubbles
+          files.forEach(f => seenFileIds.add(f.id));
+          pollSharedFiles._init = true;
+          return;
+        }
+        pollSharedFiles._init = true;
+        for (const f of files) {
+          if (!seenFileIds.has(f.id)) {
+            seenFileIds.add(f.id);
+            addFileBubble(f);
+            showHoloToast("File Received: " + f.name);
+            speak(`File ready, sir. ${f.name} is available to download.`);
+          }
+        }
+      } catch (_) {}
+    }
+    setInterval(pollSharedFiles, 3000);
 
     function refreshPcBtn() {
       if (pcToken) {
@@ -1166,7 +1263,7 @@
     }
     drawOrb();
 
-    // ---------- Holo Desk + Fast Lightweight Hand Tracking + Smoothed Gestures ----------
+    // ---------- Holo Desk + Smooth Selector + Fast Lightweight Hand Tracking ----------
     let holoStream = null;
     let mpHands = null;
     let holoRunning = false;
@@ -1174,6 +1271,11 @@
     let dragOffset = { x: 0, y: 0 };
     let lastPinchClick = 0;
     let lastGestureTime = 0;
+
+    let smoothX = window.innerWidth / 2;
+    let smoothY = window.innerHeight / 2;
+    let wasPinching = false;
+    let hoveredBtn = null;
 
     let waveHistory = [];
     let recentGestures = [];
@@ -1202,6 +1304,25 @@
 
     function isFingerOut(lm, tip, pip) {
       return dist(lm[tip], lm[0]) > dist(lm[pip], lm[0]) * 1.12;
+    }
+
+    function findHoloButtonAt(x, y) {
+      const pad = 10;
+      const btns = document.querySelectorAll(".holo-btn, .holo-app-btn");
+      for (const btn of btns) {
+        const r = btn.getBoundingClientRect();
+        if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) {
+          return btn;
+        }
+      }
+      return null;
+    }
+
+    function setHoveredBtn(btn) {
+      if (hoveredBtn === btn) return;
+      if (hoveredBtn) hoveredBtn.classList.remove("holo-hover");
+      hoveredBtn = btn;
+      if (hoveredBtn) hoveredBtn.classList.add("holo-hover");
     }
 
     function detectRawGesture(lm) {
@@ -1326,7 +1447,9 @@
       const hands = results.multiHandLandmarks || [];
       if (!hands.length) {
         holoCursor.style.display = "none";
+        setHoveredBtn(null);
         draggedPanel = null;
+        wasPinching = false;
         holdStart = { name: "", ts: 0 };
         recentGestures = [];
         showGestureProgress("", 0);
@@ -1342,41 +1465,57 @@
         ctx.fill();
       }
 
-      const raw = detectRawGesture(lm);
-      const isClosedGesture = raw === "fist" || raw === "thumbs_up" || raw === "thumbs_down";
-
-      const ix = (1 - lm[8].x) * w;
-      const iy = lm[8].y * h;
-      const midOut = isFingerOut(lm, 12, 10);
-      const pinching = !isClosedGesture && dist(lm[4], lm[8]) < 0.055 && (midOut || draggedPanel);
+      const targetX = (1 - lm[8].x) * w;
+      const targetY = lm[8].y * h;
+      smoothX = smoothX * 0.55 + targetX * 0.45;
+      smoothY = smoothY * 0.55 + targetY * 0.45;
 
       holoCursor.style.display = "block";
-      holoCursor.style.left = ix + "px";
-      holoCursor.style.top = iy + "px";
-      holoCursor.classList.toggle("pinching", Boolean(pinching));
+      holoCursor.style.left = smoothX + "px";
+      holoCursor.style.top = smoothY + "px";
+
+      const targetBtn = findHoloButtonAt(smoothX, smoothY);
+      setHoveredBtn(targetBtn);
+
+      const raw = detectRawGesture(lm);
+      const isClosedGesture = raw === "thumbs_up" || raw === "thumbs_down" || (raw === "fist" && !targetBtn);
+
+      const palmSize = Math.max(0.08, dist(lm[0], lm[9]));
+      const pinchDist = dist(lm[4], lm[8]);
+      const pinchEnter = palmSize * 0.40;
+      const pinchExit = palmSize * 0.52;
+      const pinching = !isClosedGesture && (wasPinching ? pinchDist < pinchExit : pinchDist < pinchEnter);
+      const pinchJustStarted = pinching && !wasPinching;
+      wasPinching = pinching;
+
+      holoCursor.classList.toggle("pinching", pinching);
 
       if (pinching) {
-        showGestureProgress("PINCH · DRAG / CLICK", 100);
         const now = Date.now();
-        if (!draggedPanel) {
-          const el = document.elementFromPoint(ix, iy);
-          if (el) {
-            const btn = el.closest(".holo-btn, .holo-app-btn");
-            if (btn && now - lastPinchClick > 800) {
-              lastPinchClick = now;
-              btn.click();
-              return;
-            }
-            const panel = el.closest(".holo-panel");
-            if (panel) {
-              const r = panel.getBoundingClientRect();
-              draggedPanel = panel;
-              dragOffset = { x: ix - r.left, y: iy - r.top };
-            }
+        if (targetBtn && !draggedPanel) {
+          showGestureProgress("SELECTED · " + targetBtn.textContent.trim().toUpperCase(), 100);
+          if (pinchJustStarted && now - lastPinchClick > 650) {
+            lastPinchClick = now;
+            targetBtn.classList.add("holo-flash");
+            setTimeout(() => targetBtn.classList.remove("holo-flash"), 220);
+            targetBtn.click();
           }
-        } else {
-          draggedPanel.style.left = (ix - dragOffset.x) + "px";
-          draggedPanel.style.top = (iy - dragOffset.y) + "px";
+          return;
+        }
+
+        showGestureProgress("PINCH · DRAG PANEL", 100);
+        if (!draggedPanel && pinchJustStarted) {
+          const el = document.elementFromPoint(smoothX, smoothY);
+          const panel = el ? el.closest(".holo-panel") : null;
+          if (panel) {
+            const r = panel.getBoundingClientRect();
+            draggedPanel = panel;
+            dragOffset = { x: smoothX - r.left, y: smoothY - r.top };
+          }
+        }
+        if (draggedPanel) {
+          draggedPanel.style.left = (smoothX - dragOffset.x) + "px";
+          draggedPanel.style.top = (smoothY - dragOffset.y) + "px";
           draggedPanel.style.right = "auto";
         }
         return;
@@ -1390,7 +1529,7 @@
 
     async function openHoloDesk() {
       holoOverlay.classList.add("open");
-      setHoloLine(pendingConfirm ? "Thumbs Up to accept · Thumbs Down to cancel" : "Tap Mic or hold Peace Sign to speak");
+      setHoloLine(pendingConfirm ? "Thumbs Up to accept · Thumbs Down to cancel" : "Point at a button and pinch to select");
       try {
         holoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
         holoVideo.srcObject = holoStream;
@@ -1427,6 +1566,9 @@
       holoRunning = false;
       holoOverlay.classList.remove("open");
       holoCursor.style.display = "none";
+      setHoveredBtn(null);
+      wasPinching = false;
+      draggedPanel = null;
       showGestureProgress("", 0);
       if (holoStream) {
         holoStream.getTracks().forEach(t => t.stop());
