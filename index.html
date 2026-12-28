@@ -584,10 +584,18 @@
     let seenFileIds = new Set();
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     let rec = null;
-    let recMode = "idle";
+    let recMode = "idle"; // "idle" | "command" | "wake"
+    let recActive = false;
     let recStarting = false;
     let handoffTimer = null;
+    let silenceSendTimer = null;
+    let commandBuffer = "";
+    let lastWakeHandledAt = 0;
+    let wakeErrorCount = 0;
+    let micPermDenied = false;
     let isSpeaking = false;
 
     const audioEl = new Audio();
@@ -595,7 +603,8 @@
     let audioUnlocked = false;
     let currentAudioUrl = null;
 
-    const WAKE_RE = /\b(hey\s+jarvis|wake\s+up\s+jarvis|ok\s+jarvis|jarvis)\b/i;
+    const WAKE_RE = /\b(hey\s+jarvis|wake\s+up\s+jarvis|ok(?:ay)?\s+jarvis|hi\s+jarvis|hello\s+jarvis|jarvis|jervis|jarviss|jar\s*vis|jar\s*viz|charvis|hey\s+service|hey\s+travis|hey\s+drivers|ok\s+travis|ok\s+service)\b/i;
+    const WAKE_STRIP_RE = /^.*?\b(?:hey\s+jarvis|wake\s+up\s+jarvis|ok(?:ay)?\s+jarvis|hi\s+jarvis|hello\s+jarvis|jarvis|jervis|jarviss|jar\s*vis|jar\s*viz|charvis|hey\s+service|hey\s+travis|hey\s+drivers|ok\s+travis|ok\s+service)\b[\s,.:!?-]*/i;
     const CONFIRM_PROMPT_RE = /\b(confirm|proceed|shall\s+i|should\s+i|would\s+you\s+like\s+me\s+to|do\s+you\s+want\s+me\s+to|go\s+ahead|approve|accept)\b/i;
     const WAKE_LINES = [
       "Welcome home, sir.",
@@ -904,20 +913,59 @@
       isSpeaking = false;
       setStatus("Jarvis Online");
       if (onDone) onDone();
-      else if (useWake) scheduleMic("wake", 350);
+      else if (useWake && !micPermDenied) scheduleMic("wake", 320);
     }
 
-    // ---------- Shared Speech Engine ----------
+    // ---------- Shared Speech Engine (Fixed Mic Accuracy + Wake On) ----------
+    function pickSpeechLang() {
+      const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").toLowerCase();
+      if (tz.includes("kolkata") || tz.includes("calcutta")) return "en-IN";
+      const nav = (navigator.language || "").trim();
+      if (/^en-/i.test(nav)) return nav;
+      return "en-IN";
+    }
+
+    function normalizeHeardText(text) {
+      return (text || "")
+        .replace(/\b(jarviss|jervis|jar\s*vis|jar\s*viz|charvis)\b/gi, "Jarvis")
+        .replace(/\b(hey|hi|ok|okay)\s+(service|travis|drivers)\b/gi, "$1 Jarvis")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function pickBestAlternative(result, preferWake) {
+      if (!result || !result.length) return "";
+      let bestText = result[0].transcript || "";
+      let bestScore = -1;
+      for (let i = 0; i < result.length; i++) {
+        const alt = result[i];
+        const txt = (alt.transcript || "").trim();
+        if (!txt) continue;
+        if (preferWake && WAKE_RE.test(txt)) return txt;
+        const score = typeof alt.confidence === "number" && alt.confidence > 0
+          ? alt.confidence
+          : (1 - i * 0.15);
+        if (score > bestScore) {
+          bestScore = score;
+          bestText = txt;
+        }
+      }
+      return bestText;
+    }
+
     function ensureRec() {
       if (!SpeechRec) return null;
       if (rec) return rec;
       rec = new SpeechRec();
-      rec.lang = "en-GB";
+      rec.lang = pickSpeechLang();
       rec.interimResults = true;
-      rec.continuous = false;
+      rec.maxAlternatives = 5;
+      rec.continuous = !isIOS;
 
       rec.onstart = () => {
+        recActive = true;
         recStarting = false;
+        wakeErrorCount = 0;
         if (recMode === "command") {
           setStatus("Listening", "listening");
           if (holoOverlay.classList.contains("open")) setHoloLine("Listening… speak now, sir.");
@@ -927,167 +975,282 @@
       };
 
       rec.onresult = (event) => {
-        let interim = "";
-        let finalText = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const t = event.results[i][0].transcript;
-          if (event.results[i].isFinal) finalText += t;
-          else interim += t;
-        }
-        const liveText = (finalText || interim).trim();
-        if (recMode === "command" && liveText && holoOverlay.classList.contains("open")) {
-          setHoloLine("Heard: " + liveText);
-        }
-        if (!finalText.trim()) return;
-        const spoken = finalText.trim();
+        if (isSpeaking) return;
 
         if (recMode === "wake") {
-          if (WAKE_RE.test(spoken)) {
-            const after = spoken.replace(WAKE_RE, "").replace(/^[,.\s]+/, "").trim();
-            recMode = "idle";
-            try { rec.stop(); } catch (_) {}
-            if (after.length > 2) handleUserMessage(after);
-            else {
+          let wakeHeard = "";
+          let wakeCmd = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            const best = normalizeHeardText(pickBestAlternative(res, true));
+            if (WAKE_RE.test(best)) {
+              wakeHeard = best;
+              if (res.isFinal) {
+                wakeCmd = best.replace(WAKE_STRIP_RE, "").trim();
+              }
+              break;
+            }
+          }
+          if (wakeHeard && Date.now() - lastWakeHandledAt > 1800) {
+            lastWakeHandledAt = Date.now();
+            if (wakeCmd.length >= 2) {
+              stopRecSafe();
+              recMode = "idle";
+              handleUserMessage(wakeCmd);
+            } else {
+              stopRecSafe();
+              recMode = "idle";
               const line = WAKE_LINES[Math.floor(Math.random() * WAKE_LINES.length)];
-              speak(line, () => scheduleMic("command", 250));
+              showHoloToast(line);
+              speak(line, () => scheduleMic("command", 280));
             }
           }
           return;
         }
 
         if (recMode === "command") {
-          recMode = "idle";
-          try { rec.stop(); } catch (_) {}
-          handleUserMessage(spoken);
+          let finalChunk = "";
+          let interimChunk = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            const txt = normalizeHeardText(pickBestAlternative(res, false));
+            if (res.isFinal) finalChunk += (finalChunk ? " " : "") + txt;
+            else interimChunk += (interimChunk ? " " : "") + txt;
+          }
+          if (finalChunk) {
+            commandBuffer = (commandBuffer ? commandBuffer + " " : "") + finalChunk;
+          }
+          const preview = (commandBuffer + (interimChunk ? " " + interimChunk : "")).trim();
+          if (preview) {
+            msgInput.value = preview;
+            if (holoOverlay.classList.contains("open")) setHoloLine("You: " + preview);
+          }
+
+          clearTimeout(silenceSendTimer);
+          const waitMs = finalChunk ? 950 : 1900;
+          silenceSendTimer = setTimeout(() => {
+            if (recMode === "command" && (commandBuffer || interimChunk).trim()) {
+              const spoken = (commandBuffer || interimChunk).trim();
+              commandBuffer = "";
+              stopRecSafe();
+              recMode = "idle";
+              msgInput.value = "";
+              handleUserMessage(spoken);
+            }
+          }, waitMs);
         }
       };
 
-      rec.onerror = (e) => {
+      rec.onerror = (event) => {
         recStarting = false;
-        const err = e.error || "unknown";
+        const err = event && event.error ? event.error : "";
         if (err === "not-allowed" || err === "service-not-allowed") {
+          micPermDenied = true;
           useWake = false;
           refreshWakeBtns();
           recMode = "idle";
           setStatus("Mic Blocked");
-          setHoloLine("Mic permission blocked — allow microphone in browser settings.");
-          showHoloToast("Mic permission blocked");
+          showHoloToast("Allow Microphone Access");
+          if (holoOverlay.classList.contains("open")) {
+            setHoloLine("Microphone blocked — allow mic permission in browser settings.");
+          }
           return;
         }
         if (err === "audio-capture") {
-          recMode = "idle";
+          wakeErrorCount++;
           setStatus("No Mic Found");
-          setHoloLine("No microphone detected.");
           return;
         }
-        if (err === "no-speech" && recMode === "command") {
-          setHoloLine("Didn't catch anything — tap Mic to try again.");
+        if (err !== "no-speech" && err !== "aborted") {
+          wakeErrorCount++;
         }
       };
 
       rec.onend = () => {
+        recActive = false;
         recStarting = false;
-        if (recMode === "wake" && useWake && !isSpeaking) scheduleMic("wake", 400);
-        else if (recMode === "command") {
+        if (recMode === "command") {
+          const leftover = commandBuffer.trim();
+          clearTimeout(silenceSendTimer);
+          commandBuffer = "";
+          if (leftover) {
+            recMode = "idle";
+            msgInput.value = "";
+            handleUserMessage(leftover);
+            return;
+          }
+          recMode = "idle";
+          if (!isSpeaking) {
+            setStatus("Jarvis Online");
+            if (useWake && !micPermDenied) scheduleMic("wake", 320);
+          }
+          return;
+        }
+        if (useWake && !isSpeaking && !micPermDenied) {
+          const delay = Math.min(2500, 350 + wakeErrorCount * 350);
+          scheduleMic("wake", delay);
+        } else if (!isSpeaking) {
           recMode = "idle";
           setStatus("Jarvis Online");
-          if (useWake && !isSpeaking) scheduleMic("wake", 450);
         }
       };
+
       return rec;
+    }
+
+    function stopRecSafe() {
+      clearTimeout(handoffTimer);
+      clearTimeout(silenceSendTimer);
+      if (rec) {
+        try { rec.stop(); } catch (_) {}
+      }
+      recStarting = false;
     }
 
     function pauseMicForSpeaking() {
       clearTimeout(handoffTimer);
-      recMode = "idle";
-      if (rec) try { rec.stop(); } catch (_) {}
+      clearTimeout(silenceSendTimer);
+      if (recMode !== "idle" || recActive) {
+        recMode = "idle";
+        try { if (rec) rec.stop(); } catch (_) {}
+      }
+      recStarting = false;
     }
 
-    function scheduleMic(targetMode, delayMs = 280) {
+    function scheduleMic(mode, delayMs = 260) {
+      if (!SpeechRec || micPermDenied) return;
       clearTimeout(handoffTimer);
-      if (!SpeechRec) {
-        setStatus("No Voice API");
-        setHoloLine("Voice input isn't supported in this browser.");
-        return;
-      }
-      if (isSpeaking && targetMode === "command") stopSpeaking();
-
-      const oldMode = recMode;
-      recMode = "idle";
-      if (rec && oldMode !== "idle") try { rec.stop(); } catch (_) {}
-
+      if (mode === "wake" && (!useWake || isSpeaking)) return;
       handoffTimer = setTimeout(() => {
-        if (targetMode === "wake" && (!useWake || isSpeaking)) return;
-        const r = ensureRec();
-        if (!r || recStarting) return;
-        recMode = targetMode;
-        recStarting = true;
-        try { r.start(); } catch (_) {
-          recStarting = false;
-          setTimeout(() => {
-            if (recMode !== targetMode || isSpeaking) return;
-            try { r.start(); } catch (__) { recMode = "idle"; }
-          }, 350);
-        }
+        if (mode === "wake" && (!useWake || isSpeaking)) return;
+        startRecMode(mode);
       }, delayMs);
     }
 
-    function triggerCommandMic() {
-      unlockAudio();
-      if (recMode === "command") {
-        recMode = "idle";
-        try { if (rec) rec.stop(); } catch (_) {}
-        setStatus("Jarvis Online");
-        setHoloLine("Mic stopped.");
+    function startRecMode(mode) {
+      if (!SpeechRec) {
+        showHoloToast("Voice Not Supported");
         return;
       }
-      stopSpeaking();
-      showHoloToast("Mic Listening…");
-      setHoloLine("Listening… speak now, sir.");
-      scheduleMic("command", 220);
+      if (isSpeaking && mode === "wake") return;
+      const r = ensureRec();
+      if (!r) return;
+
+      r.lang = pickSpeechLang();
+      r.continuous = mode === "wake" ? !isIOS : !isIOS;
+
+      if (recMode === mode && (recActive || recStarting)) return;
+
+      if (recActive || recStarting) {
+        recMode = mode;
+        commandBuffer = "";
+        try { r.stop(); } catch (_) {}
+        clearTimeout(handoffTimer);
+        handoffTimer = setTimeout(() => startRecMode(mode), 280);
+        return;
+      }
+
+      recMode = mode;
+      commandBuffer = "";
+      recStarting = true;
+      try {
+        r.start();
+      } catch (_) {
+        recStarting = false;
+        clearTimeout(handoffTimer);
+        handoffTimer = setTimeout(() => {
+          if ((mode === "wake" && useWake && !isSpeaking) || mode === "command") {
+            startRecMode(mode);
+          }
+        }, 420);
+      }
     }
 
-    // ---------- Chat Request ----------
-    async function handleUserMessage(text) {
-      const clean = (text || "").trim();
-      if (!clean) return;
+    function toggleCommandMic() {
       unlockAudio();
-      pendingConfirm = false;
+      micPermDenied = false;
+      stopSpeaking();
+      if (recMode === "command" && (recActive || recStarting)) {
+        clearTimeout(silenceSendTimer);
+        const spoken = (commandBuffer || msgInput.value).trim();
+        commandBuffer = "";
+        recMode = "idle";
+        stopRecSafe();
+        setStatus("Jarvis Online");
+        if (spoken) {
+          msgInput.value = "";
+          handleUserMessage(spoken);
+        } else if (useWake) {
+          scheduleMic("wake", 320);
+        }
+        return;
+      }
+      if (!SpeechRec) {
+        addBubble("jarvis", "Voice recognition isn't supported in this browser. Try Chrome or Safari.");
+        return;
+      }
+      scheduleMic("command", 180);
+    }
 
-      const lower = clean.toLowerCase();
-      if (/\b(activate|open|start|enter)\s+(holo\s*desk|hollow\s*desk)\b/i.test(lower)) {
-        addBubble("user", clean);
-        addBubble("jarvis", "Activating Holo Desk now, sir.");
+    function toggleWake() {
+      unlockAudio();
+      micPermDenied = false;
+      useWake = !useWake;
+      wakeErrorCount = 0;
+      refreshWakeBtns();
+      if (useWake) {
+        showHoloToast("Wake Word On");
+        if (holoOverlay.classList.contains("open")) {
+          setHoloLine("Wake word active — say 'Jarvis' anytime.");
+        }
+        if (!isSpeaking) scheduleMic("wake", 220);
+      } else {
+        showHoloToast("Wake Word Off");
+        if (recMode === "wake") {
+          recMode = "idle";
+          stopRecSafe();
+          setStatus("Jarvis Online");
+        }
+      }
+    }
+
+    // Watchdog keeps Wake On alive if browser silently drops recognition
+    setInterval(() => {
+      if (useWake && !isSpeaking && !micPermDenied && recMode === "idle" && !recActive && !recStarting) {
+        scheduleMic("wake", 300);
+      }
+    }, 3500);
+
+    // ---------- Chat Request ----------
+    async function handleUserMessage(rawText) {
+      const text = (rawText || "").trim();
+      if (!text) return;
+
+      const lower = text.toLowerCase();
+      if (/\b(activate|open|start|launch)\s+holo\s*desk\b/.test(lower)) {
         openHoloDesk();
-        speak("Activating Holo Desk now, sir.");
         return;
       }
-      if (/\b(close|exit|stop|deactivate)\s+(holo\s*desk|hollow\s*desk)\b/i.test(lower)) {
-        addBubble("user", clean);
+      if (/\b(close|exit|stop|shut\s+down)\s+holo\s*desk\b/.test(lower)) {
         closeHoloDesk();
-        addBubble("jarvis", "Closing Holo Desk, sir.");
-        speak("Closing Holo Desk, sir.");
         return;
       }
 
-      addBubble("user", clean);
-      history.push({ role: "user", text: clean });
-      msgInput.value = "";
+      addBubble("user", text);
+      history.push({ role: "user", content: text });
+      if (history.length > 20) history = history.slice(-20);
 
       const reqId = ++activeRequestId;
       setStatus("Thinking", "thinking");
       if (holoOverlay.classList.contains("open")) setHoloLine("Thinking…");
 
-      const headers = { "Content-Type": "application/json" };
-      if (pcToken) headers["X-PC-Token"] = pcToken;
-
       try {
         const res = await fetch("/api/chat", {
           method: "POST",
-          headers,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            message: clean,
-            history: history.slice(-14),
+            message: text,
+            history: history.slice(0, -1),
             use_search: useLiveSearch,
             lat: locCoords ? locCoords.lat : null,
             lon: locCoords ? locCoords.lon : null,
@@ -1095,62 +1258,47 @@
           })
         });
         if (reqId !== activeRequestId) return;
-        const data = await res.json();
-        const reply = data.reply || "Understood, sir.";
-        history.push({ role: "model", text: reply });
+        const data = await res.json().catch(() => ({}));
+        const reply = (data.reply || data.error || "Sorry, sir. Something went wrong.").trim();
         addBubble("jarvis", reply);
-
-        pendingConfirm = reply.trim().endsWith("?") || CONFIRM_PROMPT_RE.test(reply);
-        if (pendingConfirm && holoOverlay.classList.contains("open")) {
-          setHoloLine("Thumbs Up to accept · Thumbs Down to cancel");
-        }
-        await speak(reply);
+        history.push({ role: "assistant", content: reply });
+        if (history.length > 20) history = history.slice(-20);
+        pendingConfirm = CONFIRM_PROMPT_RE.test(reply);
+        setStatus("Jarvis Online");
+        speak(reply);
       } catch (_) {
         if (reqId !== activeRequestId) return;
-        const fallback = "My apologies, sir. I couldn't reach the server.";
+        const fallback = "I couldn't reach the server, sir. Please try again in a moment.";
         addBubble("jarvis", fallback);
         setStatus("Jarvis Online");
-        if (holoOverlay.classList.contains("open")) setHoloLine(fallback);
+        speak(fallback);
       }
     }
 
-    function acceptPendingOrder() {
-      if (!pendingConfirm) return;
-      pendingConfirm = false;
-      showHoloToast("Order Accepted");
-      handleUserMessage("Yes, confirmed. Proceed, sir.");
-    }
-
-    function cancelCurrentTask() {
-      activeRequestId++;
-      pendingConfirm = false;
-      stopSpeaking();
-      pauseMicForSpeaking();
-      setStatus("Cancelled");
-      showHoloToast("Task Cancelled");
-      setHoloLine("Task cancelled, sir.");
-      speak("Cancelled, sir.");
-    }
-
     // ---------- Buttons ----------
-    sendBtn.addEventListener("click", () => handleUserMessage(msgInput.value));
-    msgInput.addEventListener("keydown", (e) => { if (e.key === "Enter") handleUserMessage(msgInput.value); });
-    micBtn.addEventListener("click", triggerCommandMic);
-    document.getElementById("orbCanvas").addEventListener("click", triggerCommandMic);
-
-    holoMicBtn.addEventListener("click", (e) => { e.stopPropagation(); triggerCommandMic(); });
-    holoExitBtn.addEventListener("click", (e) => { e.stopPropagation(); closeHoloDesk(); });
-    holoWakeBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleWake(); });
-
-    document.querySelectorAll(".holo-app-btn").forEach(btn => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const kind = btn.getAttribute("data-kind");
-        const target = btn.getAttribute("data-target");
-        const label = btn.textContent.trim();
-        runDirectPCAction(kind, target, label);
-      });
+    sendBtn.addEventListener("click", () => {
+      unlockAudio();
+      const t = msgInput.value.trim();
+      if (!t) return;
+      msgInput.value = "";
+      handleUserMessage(t);
     });
+    msgInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        unlockAudio();
+        const t = msgInput.value.trim();
+        if (!t) return;
+        msgInput.value = "";
+        handleUserMessage(t);
+      }
+    });
+
+    micBtn.addEventListener("click", toggleCommandMic);
+    holoMicBtn.addEventListener("click", toggleCommandMic);
+    document.getElementById("orbCanvas").addEventListener("click", toggleCommandMic);
+
+    wakeBtn.addEventListener("click", toggleWake);
+    holoWakeBtn.addEventListener("click", toggleWake);
 
     voiceBtn.addEventListener("click", () => {
       unlockAudio();
@@ -1163,45 +1311,36 @@
     liveBtn.addEventListener("click", () => {
       useLiveSearch = !useLiveSearch;
       liveBtn.textContent = useLiveSearch ? "Live On" : "Live Off";
-      liveBtn.classList.toggle("on-blue", useLiveSearch);
+      liveBtn.classList.toggle("on-cyan", useLiveSearch);
     });
-
-    function toggleWake() {
-      unlockAudio();
-      useWake = !useWake;
-      refreshWakeBtns();
-      if (useWake) {
-        showHoloToast("Wake Word On");
-        scheduleMic("wake", 250);
-      } else {
-        showHoloToast("Wake Word Off");
-        pauseMicForSpeaking();
-        setStatus("Jarvis Online");
-      }
-    }
-    wakeBtn.addEventListener("click", toggleWake);
 
     locBtn.addEventListener("click", () => {
       if (locCoords) {
         locCoords = null;
         locBtn.textContent = "Loc Off";
-        locBtn.classList.remove("on-purple");
+        locBtn.classList.remove("on-green");
         return;
       }
       if (!navigator.geolocation) return;
+      locBtn.textContent = "Loc…";
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           locCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
           locBtn.textContent = "Loc On";
-          locBtn.classList.add("on-purple");
+          locBtn.classList.add("on-green");
         },
-        () => { locBtn.textContent = "Loc Off"; }
+        () => {
+          locBtn.textContent = "Loc Off";
+          locBtn.classList.remove("on-green");
+        },
+        { enableHighAccuracy: false, timeout: 8000 }
       );
     });
 
     pcBtn.addEventListener("click", () => {
       pcTokenInput.value = pcToken;
       pcModal.classList.add("open");
+      pcTokenInput.focus();
     });
     document.getElementById("pcCancelBtn").addEventListener("click", () => pcModal.classList.remove("open"));
     document.getElementById("pcDisconnectBtn").addEventListener("click", () => {
@@ -1216,471 +1355,399 @@
       else localStorage.removeItem("jarvis_pc_token");
       refreshPcBtn();
       pcModal.classList.remove("open");
+      pollSharedFiles();
+    });
+    pcModal.addEventListener("click", (e) => {
+      if (e.target === pcModal) pcModal.classList.remove("open");
     });
 
     clearBtn.addEventListener("click", () => {
       history = [];
-      pendingConfirm = false;
       chatBox.innerHTML = "";
-      addBubble("jarvis", "Memory cleared, sir. Ready whenever you are.");
+      pendingConfirm = false;
+      addBubble("jarvis", "Cleared, sir. Ready whenever you are.");
     });
 
-    holoBtn.addEventListener("click", () => { unlockAudio(); openHoloDesk(); });
+    holoBtn.addEventListener("click", () => {
+      unlockAudio();
+      openHoloDesk();
+    });
+    holoExitBtn.addEventListener("click", closeHoloDesk);
 
-    addBubble("jarvis", "At your service, sir. How may I assist you today?");
+    document.querySelectorAll(".holo-app-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runDirectPCAction(btn.dataset.kind, btn.dataset.target, btn.textContent.trim());
+      });
+    });
 
-    // ---------- 60 FPS 3D Orb ----------
+    // Initial greeting
+    addBubble("jarvis", "Good to have you back, sir. How may I assist?");
+
+    // ---------- 3D Holographic Orb (paused when Holo Desk is open) ----------
     const orbCanvas = document.getElementById("orbCanvas");
-    const octx = orbCanvas.getContext("2d");
-    const orbParticles = Array.from({ length: 140 }, (_, i) => {
-      const phi = Math.acos(1 - (2 * (i + 0.5)) / 140);
+    const orbCtx = orbCanvas.getContext("2d");
+    const orbPoints = [];
+    const ORB_N = 180;
+    for (let i = 0; i < ORB_N; i++) {
+      const phi = Math.acos(1 - 2 * (i + 0.5) / ORB_N);
       const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-      const colors = ["#38bdf8", "#a855f7", "#ec4899", "#fb923c"];
-      return {
+      orbPoints.push({
         x: Math.sin(phi) * Math.cos(theta),
         y: Math.cos(phi),
         z: Math.sin(phi) * Math.sin(theta),
-        color: colors[i % colors.length],
-        size: 1.8 + (i % 3) * 0.7
-      };
-    });
+        hue: (i * 2.1) % 360
+      });
+    }
     let orbAngle = 0;
-
     function drawOrb() {
       if (!holoOverlay.classList.contains("open")) {
         const w = orbCanvas.width, h = orbCanvas.height;
-        const cx = w / 2, cy = h / 2, r = 132;
-        octx.clearRect(0, 0, w, h);
+        const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.36;
+        orbCtx.clearRect(0, 0, w, h);
+        orbAngle += isSpeaking ? 0.032 : (recMode === "command" ? 0.024 : 0.011);
+        const sinY = Math.sin(orbAngle), cosY = Math.cos(orbAngle);
+        const sinX = Math.sin(orbAngle * 0.55), cosX = Math.cos(orbAngle * 0.55);
 
-        orbAngle += isSpeaking ? 0.032 : (recMode === "command" ? 0.025 : 0.011);
+        const glow = orbCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.35);
+        glow.addColorStop(0, "rgba(56,189,248,0.28)");
+        glow.addColorStop(0.5, "rgba(168,85,247,0.16)");
+        glow.addColorStop(0.8, "rgba(236,72,153,0.08)");
+        glow.addColorStop(1, "rgba(249,115,22,0)");
+        orbCtx.fillStyle = glow;
+        orbCtx.beginPath();
+        orbCtx.arc(cx, cy, r * 1.35, 0, Math.PI * 2);
+        orbCtx.fill();
 
-        const ringGrad = octx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.18);
-        ringGrad.addColorStop(0, "rgba(56,189,248,0.12)");
-        ringGrad.addColorStop(0.65, "rgba(168,85,247,0.08)");
-        ringGrad.addColorStop(1, "rgba(0,0,0,0)");
-        octx.fillStyle = ringGrad;
-        octx.beginPath();
-        octx.arc(cx, cy, r * 1.18, 0, Math.PI * 2);
-        octx.fill();
-
-        octx.strokeStyle = "rgba(168,85,247,0.45)";
-        octx.lineWidth = 2;
-        octx.beginPath();
-        octx.arc(cx, cy, r, 0, Math.PI * 2);
-        octx.stroke();
-
-        const ribbonColors = ["rgba(56,189,248,0.7)", "rgba(236,72,153,0.65)", "rgba(251,146,60,0.65)"];
-        for (let i = 0; i < 3; i++) {
-          octx.save();
-          octx.translate(cx, cy);
-          octx.rotate(orbAngle * (i % 2 ? -1 : 1) + i * 1.05);
-          octx.strokeStyle = ribbonColors[i];
-          octx.lineWidth = 2;
-          octx.beginPath();
-          octx.ellipse(0, 0, r * 0.96, r * 0.36, 0, 0, Math.PI * 2);
-          octx.stroke();
-          octx.restore();
-        }
-
-        const cosY = Math.cos(orbAngle), sinY = Math.sin(orbAngle);
-        const cosX = Math.cos(orbAngle * 0.5), sinX = Math.sin(orbAngle * 0.5);
-
-        for (const p of orbParticles) {
+        const palette = ["#38bdf8", "#a855f7", "#ec4899", "#fb923c"];
+        for (let i = 0; i < ORB_N; i++) {
+          const p = orbPoints[i];
           const x1 = p.x * cosY - p.z * sinY;
           const z1 = p.x * sinY + p.z * cosY;
           const y2 = p.y * cosX - z1 * sinX;
           const z2 = p.y * sinX + z1 * cosX;
-          const scale = 0.72 + (z2 + 1) * 0.28;
-          octx.globalAlpha = Math.max(0.25, Math.min(1, (z2 + 1.2) / 2.2));
-          octx.fillStyle = p.color;
-          octx.beginPath();
-          octx.arc(cx + x1 * r * 0.92, cy + y2 * r * 0.92, p.size * scale * 1.4, 0, Math.PI * 2);
-          octx.fill();
+          const scale = 2.6 / (2.6 - z2);
+          const px = cx + x1 * r * scale;
+          const py = cy + y2 * r * scale;
+          const alpha = Math.max(0.18, Math.min(0.98, (z2 + 1.1) / 2.2));
+          orbCtx.globalAlpha = alpha;
+          orbCtx.fillStyle = palette[i % palette.length];
+          orbCtx.beginPath();
+          orbCtx.arc(px, py, Math.max(1.2, 2.5 * scale), 0, Math.PI * 2);
+          orbCtx.fill();
         }
-        octx.globalAlpha = 1;
+        orbCtx.globalAlpha = 1;
       }
       requestAnimationFrame(drawOrb);
     }
-    drawOrb();
+    requestAnimationFrame(drawOrb);
 
-    // ---------- Holo Desk + Lag-Free Hand Tracking + 1.5s Dwell Selector ----------
+    // ---------- Holo Desk (MediaPipe Hands, 1.5s Dwell, 7 Gestures, Lightweight Dots) ----------
     let holoStream = null;
-    let mpHands = null;
+    let holoHands = null;
     let holoRunning = false;
-    let isDetecting = false;
-    let lastDetectTs = 0;
-    let draggedPanel = null;
-    let dragOffset = { x: 0, y: 0 };
-    let lastGestureTime = 0;
+    let lastDetectTime = 0;
+    let detectBusy = false;
 
-    let smoothX = window.innerWidth / 2;
-    let smoothY = window.innerHeight / 2;
-    let wasPinching = false;
+    let dwellBtn = null;
+    let dwellStart = 0;
+    let dwellLastSeen = 0;
+    let dwellCooldownUntil = 0;
 
-    let hoveredBtn = null;
-    let hoverStartTs = 0;
-    let lastHoverMissTs = 0;
-    let lastDwellFireTs = 0;
+    let dragPanel = null;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
 
-    let waveHistory = [];
-    let recentGestures = [];
-    let holdStart = { name: "", ts: 0 };
+    let gestureCandidate = "";
+    let gestureStart = 0;
+    let gestureCooldownUntil = 0;
+    let wristHistory = [];
 
-    const GESTURE_LABELS = {
-      wave: "WAVE · GREET",
-      thumbs_down: "THUMBS DOWN · CANCEL",
-      thumbs_up: "THUMBS UP · ACCEPT ORDER",
-      peace: "PEACE · MIC",
-      open_palm: "OPEN PALM · SILENCE",
-      fist: "FIST · PLAY / PAUSE",
-      three_fingers: "3 FINGERS · EXIT"
-    };
+    function clearDwell() {
+      if (dwellBtn) {
+        dwellBtn.classList.remove("holo-hover");
+        dwellBtn.style.setProperty("--dwell", "0%");
+      }
+      dwellBtn = null;
+      dwellStart = 0;
+    }
 
-    const GESTURE_HOLDS = {
-      thumbs_down: 500,
-      thumbs_up: 500,
-      peace: 450,
-      open_palm: 650,
-      fist: 600,
-      three_fingers: 600
-    };
+    function flashButton(btn) {
+      btn.classList.add("holo-flash");
+      setTimeout(() => btn.classList.remove("holo-flash"), 260);
+    }
 
-    function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+    function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
 
     function isFingerOut(lm, tip, pip) {
       return dist(lm[tip], lm[0]) > dist(lm[pip], lm[0]) * 1.12;
     }
 
-    function findHoloButtonAt(x, y) {
-      const pad = 8;
-      const btns = document.querySelectorAll(".holo-btn, .holo-app-btn");
-      for (const btn of btns) {
-        const r = btn.getBoundingClientRect();
-        if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) {
-          return btn;
-        }
-      }
-      return null;
-    }
-
-    function clearHoveredBtn() {
-      if (hoveredBtn) {
-        hoveredBtn.classList.remove("holo-hover");
-        hoveredBtn.style.setProperty("--dwell", "0%");
-      }
-      hoveredBtn = null;
-      hoverStartTs = 0;
-      lastHoverMissTs = 0;
-    }
-
-    function updateDwellSelection(targetBtn) {
-      const now = Date.now();
-      if (!targetBtn) {
-        if (hoveredBtn) {
-          if (!lastHoverMissTs) lastHoverMissTs = now;
-          if (now - lastHoverMissTs < HOVER_GRACE_MS) return true;
-        }
-        clearHoveredBtn();
-        return false;
-      }
-
-      lastHoverMissTs = 0;
-      if (hoveredBtn !== targetBtn) {
-        clearHoveredBtn();
-        hoveredBtn = targetBtn;
-        hoverStartTs = now;
-        hoveredBtn.classList.add("holo-hover");
-      }
-
-      if (now - lastDwellFireTs < DWELL_COOLDOWN_MS) {
-        hoverStartTs = now;
-        hoveredBtn.style.setProperty("--dwell", "0%");
-        return true;
-      }
-
-      const elapsed = now - hoverStartTs;
-      const pct = Math.min(100, Math.round((elapsed / DWELL_MS) * 100));
-      hoveredBtn.style.setProperty("--dwell", pct + "%");
-      showGestureProgress(`HOLD · ${hoveredBtn.textContent.trim().toUpperCase()} · ${pct}%`, pct);
-
-      if (elapsed >= DWELL_MS) {
-        const btn = hoveredBtn;
-        lastDwellFireTs = now;
-        hoverStartTs = now;
-        btn.style.setProperty("--dwell", "0%");
-        btn.classList.add("holo-flash");
-        setTimeout(() => btn.classList.remove("holo-flash"), 240);
-        showGestureProgress("", 0);
-        btn.click();
-      }
-      return true;
-    }
-
-    function detectRawGesture(lm) {
+    function classifyGesture(lm) {
       const idx = isFingerOut(lm, 8, 6);
       const mid = isFingerOut(lm, 12, 10);
       const rng = isFingerOut(lm, 16, 14);
       const pnk = isFingerOut(lm, 20, 18);
+      const thbOut = dist(lm[4], lm[17]) > dist(lm[2], lm[17]) * 1.25;
+      const thumbDy = lm[4].y - lm[2].y;
+      const pinchDist = dist(lm[4], lm[8]);
 
-      const allCurled = !idx && !mid && !rng && !pnk;
-      const thumbUp = lm[4].y < lm[2].y - 0.04 && lm[4].y < lm[5].y - 0.015;
-      const thumbDown = lm[4].y > lm[2].y + 0.04 && lm[4].y > lm[5].y + 0.015;
+      if (pinchDist < 0.045) return "pinch";
 
-      if (allCurled && thumbDown) return "thumbs_down";
-      if (allCurled && thumbUp) return "thumbs_up";
-      if (allCurled) return "fist";
-
-      if (idx && mid && !rng && !pnk) return "peace";
-      if (idx && mid && rng && !pnk) return "three_fingers";
-
-      if (idx && mid && rng && pnk) {
-        const now = Date.now();
-        waveHistory.push({ x: lm[0].x, t: now });
-        waveHistory = waveHistory.filter(pt => now - pt.t < 900);
-        if (waveHistory.length >= 4) {
-          const xs = waveHistory.map(p => p.x);
-          if (Math.max(...xs) - Math.min(...xs) > 0.14) {
-            waveHistory = [];
-            return "wave";
-          }
+      // Wave check (wrist horizontal swing)
+      const now = Date.now();
+      wristHistory.push({ x: lm[0].x, t: now });
+      wristHistory = wristHistory.filter(p => now - p.t < 900);
+      if (idx && mid && rng && pnk && wristHistory.length >= 6) {
+        let minX = 1, maxX = 0;
+        for (const p of wristHistory) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
         }
-        return "open_palm";
+        if (maxX - minX > 0.16) return "wave";
       }
+
+      if (!idx && !mid && !rng && !pnk && thbOut && thumbDy < -0.06) return "thumbs_up";
+      if (!idx && !mid && !rng && !pnk && thbOut && thumbDy > 0.06) return "thumbs_down";
+      if (idx && mid && !rng && !pnk) return "peace";
+      if (idx && mid && rng && !pnk) return "three";
+      if (!idx && !mid && !rng && !pnk && !thbOut) return "fist";
+      if (idx && mid && rng && pnk && thbOut) return "open_palm";
       return "";
     }
 
-    function smoothGesture(raw) {
-      recentGestures.push(raw);
-      if (recentGestures.length > 5) recentGestures.shift();
-      const counts = {};
-      for (const g of recentGestures) {
-        if (!g) continue;
-        counts[g] = (counts[g] || 0) + 1;
-      }
-      let best = "", bestCount = 0;
-      for (const [k, v] of Object.entries(counts)) {
-        if (v > bestCount) { best = k; bestCount = v; }
-      }
-      return bestCount >= 2 ? best : "";
-    }
-
-    function executeGesture(name) {
-      const now = Date.now();
-      if (now - lastGestureTime < 1200) return;
-
-      if (name === "thumbs_up") {
-        if (!pendingConfirm) {
-          showGestureProgress("THUMBS UP · NO ORDER WAITING", 100);
-          return;
-        }
-        lastGestureTime = now;
-        showGestureProgress("", 0);
-        acceptPendingOrder();
-        return;
-      }
-
-      lastGestureTime = now;
-      showGestureProgress("", 0);
-
-      if (name === "wave") {
+    function fireGesture(g) {
+      if (g === "wave") {
+        const line = WAKE_LINES[Math.floor(Math.random() * WAKE_LINES.length)];
         showHoloToast("Wave · Greeting");
-        speak("Hello, sir. Good to see you.");
-      } else if (name === "thumbs_down") {
-        cancelCurrentTask();
-      } else if (name === "peace") {
-        triggerCommandMic();
-      } else if (name === "open_palm") {
+        speak(line);
+      } else if (g === "peace") {
+        showHoloToast("Peace · Mic");
+        toggleCommandMic();
+      } else if (g === "open_palm") {
+        showHoloToast("Palm · Silenced");
         stopSpeaking();
-        showHoloToast("Silenced");
-        setHoloLine("Standing by, sir.");
-      } else if (name === "fist") {
+      } else if (g === "fist") {
+        showHoloToast("Fist · Play / Pause");
         runDirectPCAction("system", "play_pause", "Play / Pause");
-      } else if (name === "three_fingers") {
-        showHoloToast("Exiting Holo Desk");
+      } else if (g === "three") {
+        showHoloToast("3 Fingers · Exit");
         closeHoloDesk();
+      } else if (g === "thumbs_down") {
+        pendingConfirm = false;
+        showHoloToast("Order Cancelled");
+        setHoloLine("Cancelled, sir.");
+        speak("Cancelled, sir.");
+      } else if (g === "thumbs_up") {
+        if (pendingConfirm) {
+          pendingConfirm = false;
+          showHoloToast("Order Accepted");
+          handleUserMessage("Yes, go ahead.");
+        } else {
+          showHoloToast("No Pending Order");
+        }
       }
     }
 
-    function handleSmoothedGesture(name) {
-      const now = Date.now();
-      if (now - lastGestureTime < 1200) {
-        showGestureProgress("", 0);
-        return;
-      }
-      if (!name) {
-        holdStart = { name: "", ts: 0 };
-        showGestureProgress("", 0);
-        return;
-      }
-      if (name === "wave") {
-        executeGesture("wave");
-        return;
-      }
-      const need = GESTURE_HOLDS[name] || 500;
-      if (holdStart.name !== name) holdStart = { name, ts: now };
-      const elapsed = now - holdStart.ts;
-      const pct = Math.min(100, Math.round((elapsed / need) * 100));
-      showGestureProgress(`${GESTURE_LABELS[name] || name} · ${pct}%`, pct);
-
-      if (elapsed >= need) {
-        holdStart = { name: "", ts: 0 };
-        executeGesture(name);
-      }
-    }
-
-    function onHandResults(results) {
+    function onHoloResults(results) {
+      if (!holoRunning) return;
       const w = holoCanvas.width, h = holoCanvas.height;
       holoCtx.clearRect(0, 0, w, h);
 
-      const hands = results.multiHandLandmarks || [];
-      if (!hands.length) {
+      const multi = results.multiHandLandmarks;
+      if (!multi || !multi.length) {
         holoCursor.style.display = "none";
-        clearHoveredBtn();
-        draggedPanel = null;
-        wasPinching = false;
-        holdStart = { name: "", ts: 0 };
-        recentGestures = [];
+        dragPanel = null;
+        if (dwellBtn && Date.now() - dwellLastSeen > HOVER_GRACE_MS) clearDwell();
+        gestureCandidate = "";
         showGestureProgress("", 0);
         return;
       }
 
-      const lm = hands[0];
-      holoCtx.fillStyle = "#67e8f9";
-      for (const pt of lm) {
+      const lm = multi[0];
+      // Lightweight plain cyan joint dots (no shadowBlur, no wireframe lines)
+      holoCtx.fillStyle = "#22d3ee";
+      for (let i = 0; i < lm.length; i++) {
+        const px = (1 - lm[i].x) * w;
+        const py = lm[i].y * h;
         holoCtx.beginPath();
-        holoCtx.arc((1 - pt.x) * w, pt.y * h, 3.5, 0, Math.PI * 2);
+        holoCtx.arc(px, py, i === 8 ? 5.5 : 3.2, 0, Math.PI * 2);
         holoCtx.fill();
       }
 
-      const targetX = (1 - lm[8].x) * w;
-      const targetY = lm[8].y * h;
-      smoothX = smoothX * 0.45 + targetX * 0.55;
-      smoothY = smoothY * 0.45 + targetY * 0.55;
-
+      const cx = (1 - lm[8].x) * w;
+      const cy = lm[8].y * h;
+      const isPinch = dist(lm[4], lm[8]) < 0.045;
       holoCursor.style.display = "block";
-      holoCursor.style.left = smoothX + "px";
-      holoCursor.style.top = smoothY + "px";
+      holoCursor.style.left = cx + "px";
+      holoCursor.style.top = cy + "px";
+      holoCursor.classList.toggle("pinching", isPinch);
 
-      const targetBtn = findHoloButtonAt(smoothX, smoothY);
-      const raw = detectRawGesture(lm);
-      const isClosedGesture = raw === "thumbs_up" || raw === "thumbs_down" || raw === "fist";
+      const now = Date.now();
+      const targetEl = document.elementFromPoint(cx, cy);
+      const btn = targetEl ? targetEl.closest(".holo-app-btn, .holo-btn") : null;
+      const panel = targetEl ? targetEl.closest(".holo-panel") : null;
 
-      const palmSize = Math.max(0.08, dist(lm[0], lm[9]));
-      const pinchDist = dist(lm[4], lm[8]);
-      const pinchEnter = palmSize * 0.40;
-      const pinchExit = palmSize * 0.52;
-      const pinching = !isClosedGesture && (wasPinching ? pinchDist < pinchExit : pinchDist < pinchEnter);
-      const pinchJustStarted = pinching && !wasPinching;
-      wasPinching = pinching;
-      holoCursor.classList.toggle("pinching", pinching);
-
-      if (pinching && !targetBtn) {
-        clearHoveredBtn();
-        showGestureProgress("PINCH · DRAG PANEL", 100);
-        if (!draggedPanel && pinchJustStarted) {
-          const el = document.elementFromPoint(smoothX, smoothY);
-          const panel = el ? el.closest(".holo-panel") : null;
-          if (panel) {
-            const r = panel.getBoundingClientRect();
-            draggedPanel = panel;
-            dragOffset = { x: smoothX - r.left, y: smoothY - r.top };
-          }
-        }
-        if (draggedPanel) {
-          draggedPanel.style.left = (smoothX - dragOffset.x) + "px";
-          draggedPanel.style.top = (smoothY - dragOffset.y) + "px";
-          draggedPanel.style.right = "auto";
-        }
+      // Pinch empty panel area to drag panel
+      if (isPinch && !btn && panel && !dragPanel) {
+        const rect = panel.getBoundingClientRect();
+        dragPanel = panel;
+        dragOffsetX = cx - rect.left;
+        dragOffsetY = cy - rect.top;
+      } else if (!isPinch) {
+        dragPanel = null;
+      }
+      if (dragPanel) {
+        dragPanel.style.right = "auto";
+        dragPanel.style.left = Math.max(8, Math.min(w - 120, cx - dragOffsetX)) + "px";
+        dragPanel.style.top = Math.max(60, Math.min(h - 100, cy - dragOffsetY)) + "px";
+        clearDwell();
+        showGestureProgress("Dragging Panel", 100);
         return;
-      } else {
-        draggedPanel = null;
       }
 
-      if (targetBtn || hoveredBtn) {
-        if (updateDwellSelection(targetBtn)) {
-          holdStart = { name: "", ts: 0 };
-          return;
+      // 1.5s Dwell-to-select on buttons
+      if (btn && now > dwellCooldownUntil) {
+        if (btn !== dwellBtn) {
+          clearDwell();
+          dwellBtn = btn;
+          dwellStart = now;
         }
+        dwellLastSeen = now;
+        const pct = Math.min(100, ((now - dwellStart) / DWELL_MS) * 100);
+        btn.classList.add("holo-hover");
+        btn.style.setProperty("--dwell", pct.toFixed(0) + "%");
+        if (now - dwellStart >= DWELL_MS) {
+          const picked = dwellBtn;
+          clearDwell();
+          dwellCooldownUntil = now + DWELL_COOLDOWN_MS;
+          flashButton(picked);
+          picked.click();
+        }
+      } else if (dwellBtn && now - dwellLastSeen > HOVER_GRACE_MS) {
+        clearDwell();
       }
 
-      const smoothed = raw === "wave" ? "wave" : smoothGesture(raw);
-      handleSmoothedGesture(smoothed);
+      // 7 Smoothed Hand Gestures (only when not hovering a button)
+      if (!btn && now > gestureCooldownUntil) {
+        const g = classifyGesture(lm);
+        const holdMap = {
+          wave: 450,
+          thumbs_down: 500,
+          thumbs_up: 500,
+          peace: 450,
+          open_palm: 650,
+          fist: 600,
+          three: 600
+        };
+        const labelMap = {
+          wave: "Wave · Greet",
+          thumbs_down: "Thumbs Down · Cancel",
+          thumbs_up: pendingConfirm ? "Thumbs Up · Accept Order" : "No Pending Order",
+          peace: "Peace · Mic",
+          open_palm: "Open Palm · Silence",
+          fist: "Fist · Play / Pause",
+          three: "3 Fingers · Exit"
+        };
+        if (g && holdMap[g]) {
+          if (g !== gestureCandidate) {
+            gestureCandidate = g;
+            gestureStart = now;
+          }
+          const pct = Math.min(100, ((now - gestureStart) / holdMap[g]) * 100);
+          showGestureProgress(labelMap[g], pct);
+          if (now - gestureStart >= holdMap[g]) {
+            gestureCandidate = "";
+            gestureCooldownUntil = now + 1500;
+            showGestureProgress("", 0);
+            fireGesture(g);
+          }
+        } else {
+          gestureCandidate = "";
+          showGestureProgress("", 0);
+        }
+      } else if (!btn) {
+        showGestureProgress("", 0);
+      }
+    }
+
+    async function holoLoop(ts) {
+      if (!holoRunning) return;
+      if (holoHands && holoVideo.readyState >= 2 && !detectBusy && ts - lastDetectTime >= DETECT_INTERVAL_MS) {
+        lastDetectTime = ts;
+        detectBusy = true;
+        try { await holoHands.send({ image: holoVideo }); } catch (_) {}
+        detectBusy = false;
+      }
+      requestAnimationFrame(holoLoop);
     }
 
     async function openHoloDesk() {
       holoOverlay.classList.add("open");
       resizeHoloCanvas();
-      setHoloLine(pendingConfirm ? "Thumbs Up to accept · Thumbs Down to cancel" : "Hover over any button for 1.5 seconds to select");
+      refreshWakeBtns();
+      setHoloLine("Starting camera…");
       try {
         holoStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 } },
+          video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 }, facingMode: "user" },
           audio: false
         });
         holoVideo.srcObject = holoStream;
         await holoVideo.play();
       } catch (_) {
-        showHoloToast("Camera unavailable");
+        setHoloLine("Camera permission denied or unavailable.");
+        return;
       }
 
-      if (typeof Hands !== "undefined" && !mpHands) {
-        mpHands = new Hands({
+      if (window.Hands && !holoHands) {
+        holoHands = new window.Hands({
           locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
         });
-        mpHands.setOptions({
+        holoHands.setOptions({
           maxNumHands: 1,
           modelComplexity: 0,
           minDetectionConfidence: 0.6,
           minTrackingConfidence: 0.5
         });
-        mpHands.onResults(onHandResults);
+        holoHands.onResults(onHoloResults);
       }
-
       holoRunning = true;
-      async function loop(now) {
-        if (!holoRunning) return;
-        if (mpHands && !isDetecting && holoVideo.readyState >= 2 && (now - lastDetectTs) >= DETECT_INTERVAL_MS) {
-          isDetecting = true;
-          lastDetectTs = now;
-          try { await mpHands.send({ image: holoVideo }); } catch (_) {}
-          isDetecting = false;
-        }
-        requestAnimationFrame(loop);
-      }
-      requestAnimationFrame(loop);
+      setHoloLine("Hover over any button for 1.5 seconds to select");
+      requestAnimationFrame(holoLoop);
     }
 
     function closeHoloDesk() {
       holoRunning = false;
-      isDetecting = false;
+      clearDwell();
       holoOverlay.classList.remove("open");
       holoCursor.style.display = "none";
-      clearHoveredBtn();
-      wasPinching = false;
-      draggedPanel = null;
       showGestureProgress("", 0);
       if (holoStream) {
         holoStream.getTracks().forEach(t => t.stop());
         holoStream = null;
       }
+      holoVideo.srcObject = null;
+      holoCtx.clearRect(0, 0, holoCanvas.width, holoCanvas.height);
     }
 
-    document.querySelectorAll(".holo-panel").forEach(panel => {
+    // Mouse drag support for Holo panels
+    document.querySelectorAll(".holo-panel").forEach((panel) => {
+      let down = false, ox = 0, oy = 0;
       panel.addEventListener("pointerdown", (e) => {
         if (e.target.closest("button")) return;
+        down = true;
         const r = panel.getBoundingClientRect();
-        const ox = e.clientX - r.left, oy = e.clientY - r.top;
-        const move = (ev) => {
-          panel.style.left = (ev.clientX - ox) + "px";
-          panel.style.top = (ev.clientY - oy) + "px";
-          panel.style.right = "auto";
-        };
-        const up = () => {
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", up);
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
+        ox = e.clientX - r.left;
+        oy = e.clientY - r.top;
       });
+      window.addEventListener("pointermove", (e) => {
+        if (!down) return;
+        panel.style.right = "auto";
+        panel.style.left = Math.max(8, e.clientX - ox) + "px";
+        panel.style.top = Math.max(60, e.clientY - oy) + "px";
+      });
+      window.addEventListener("pointerup", () => { down = false; });
     });
   </script>
 </body>
